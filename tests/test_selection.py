@@ -86,9 +86,9 @@ def test_without_files_the_selection_is_off(tmp_path: Path, watchlist: Watchlist
 def test_the_allowed_markets_are_those_of_the_list_unless_named(
     tmp_path: Path, watchlist: Watchlist
 ) -> None:
-    named = bench_of(tmp_path, watchlist, example(), mics=["XETR", "XNYS"])
+    named = bench_of(tmp_path, watchlist, example(), mics=["XETR", "XNYS", "XBUD"])
     todays = load_bench(tmp_path / "none", tmp_path / "none.yaml", watchlist)
-    assert {n.value for n in named.names if n.kind == "market"} == {"DE", ""}
+    assert {n.value for n in named.names if n.kind == "market"} == {"DE", "", "BD"}
     assert {n.value for n in todays.names if n.kind == "market"} == {""}
 
 

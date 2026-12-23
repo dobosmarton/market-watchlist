@@ -43,6 +43,7 @@ MARKETS = {
     "XTSE": "TO", "XLON": "L", "XETR": "DE", "XFRA": "F", "XPAR": "PA", "XAMS": "AS",
     "XBRU": "BR", "XLIS": "LS", "XDUB": "IR", "XMSM": "IR", "XMIL": "MI", "XMAD": "MC",
     "XSWX": "SW", "XWBO": "VI", "XOSL": "OL", "XSTO": "ST", "XCSE": "CO", "XHEL": "HE",
+    "XBUD": "BD",
 }  # fmt: skip
 
 
