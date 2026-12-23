@@ -24,14 +24,16 @@ MODEL (
 -- already counts as debt; weighted, since it holds pre-funded warrants (shares in all but
 -- name), which a count of shares outstanding leaves out; the cover page, since shares issued
 -- after the period are in no average yet.
-WITH latest_fy AS (
+WITH interim_facts AS (SELECT * FROM marts.interim_facts),
+
+latest_fy AS (
     SELECT * FROM marts.fin_annual
     QUALIFY row_number() OVER (PARTITION BY slug ORDER BY period_end DESC) = 1
 ),
 ytd AS (
     -- this fiscal year to date: flows that start right after the latest fiscal year end
     SELECT q.*, date_diff('day', q.period_start, q.period_end) AS days
-    FROM marts.interim_facts AS q
+    FROM interim_facts AS q
     JOIN latest_fy AS y USING (slug)
     WHERE q.kind = 'flow'
       AND q.period_start BETWEEN y.period_end AND y.period_end + INTERVAL 7 DAY
@@ -41,7 +43,7 @@ prior_ytd AS (
     -- the same span a year earlier (filed as a comparative), matched within ten days
     SELECT t.slug, t.concept, p.value
     FROM ytd AS t
-    JOIN marts.interim_facts AS p
+    JOIN interim_facts AS p
       ON p.slug = t.slug AND p.concept = t.concept AND p.kind = 'flow'
      AND abs(date_diff('day', p.period_end + INTERVAL 1 YEAR, t.period_end)) <= 10
      AND abs(date_diff('day', p.period_start, p.period_end) - t.days) <= 10
@@ -86,7 +88,7 @@ ytd_wide AS (
 ),
 newest_quarter AS (
     SELECT q.slug, max(q.period_end) AS period_end
-    FROM marts.interim_facts AS q
+    FROM interim_facts AS q
     JOIN latest_fy AS y USING (slug)
     WHERE q.period_end > y.period_end
     GROUP BY q.slug
@@ -98,7 +100,7 @@ quarter_shares AS (
         q.slug,
         max(q.value) FILTER (WHERE q.concept = 'shares_diluted') AS shares_diluted,
         max(q.value) FILTER (WHERE q.concept = 'shares_basic') AS shares_basic
-    FROM marts.interim_facts AS q
+    FROM interim_facts AS q
     JOIN newest_quarter AS n ON n.slug = q.slug AND n.period_end = q.period_end
     WHERE date_diff('day', q.period_start, q.period_end) BETWEEN 80 AND 100
     GROUP BY q.slug
@@ -148,7 +150,7 @@ sourced_lines AS (
     -- a data source's trusted trailing lines, only for companies that file no interim reports
     -- we read; where two lines give the same figure, the one closest to the filed year
     SELECT * FROM marts.interim_ttm
-    WHERE trusted AND slug NOT IN (SELECT slug FROM marts.interim_facts)
+    WHERE trusted AND slug NOT IN (SELECT slug FROM interim_facts)
     QUALIFY row_number() OVER (PARTITION BY slug, concept ORDER BY abs(gap_pct), tag) = 1
 ),
 sourced AS (

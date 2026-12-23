@@ -8,15 +8,17 @@ MODEL (
 -- percentile: the share of past months at or below today's value, so 10 means cheaper than
 -- in nine months out of ten and 90 dearer than in nine out of ten. low and high are the 10th
 -- and 90th percentiles of the past, months how many month-ends the history has.
-WITH today AS (
+WITH valuation_history AS (SELECT * FROM marts.valuation_history),
+
+today AS (
     SELECT slug, metric, value, date, fin_period_end
-    FROM marts.valuation_history
+    FROM valuation_history
     WHERE latest
 ),
 
 past AS (
     SELECT slug, metric, value, date
-    FROM marts.valuation_history
+    FROM valuation_history
     WHERE NOT latest
 )
 

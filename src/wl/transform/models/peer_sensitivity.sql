@@ -11,10 +11,12 @@ MODEL (
 -- below (-) each, as relative_pct does against the median. With as few peers as a comparison
 -- needs (min_peers in peer_valuation), one fewer would leave the aggregated average to stand
 -- in; the medians still show how far one peer moves it.
-WITH left_out AS (
+WITH peers_compared AS (SELECT * FROM marts.peers_compared),
+
+left_out AS (
     SELECT o.industry, o.name AS without, median(c.value) AS median
-    FROM marts.peers_compared AS o
-    JOIN marts.peers_compared AS c ON c.industry = o.industry AND c.symbol <> o.symbol
+    FROM peers_compared AS o
+    JOIN peers_compared AS c ON c.industry = o.industry AND c.symbol <> o.symbol
     GROUP BY o.industry, o.symbol, o.name
 ),
 

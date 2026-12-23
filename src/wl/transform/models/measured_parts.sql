@@ -26,7 +26,10 @@ MODEL (
 -- (marts.measured_backtest). A part without its data has no row, nor one whose figure is not a
 -- finite number (a NaN would clamp to a full +2 or -2, since it sorts above every number).
 -- When what these points mean changes, raise scale_version in marts.score_parts.
-WITH limits AS (
+WITH quality_history AS (SELECT * FROM marts.quality_history),
+progress_history AS (SELECT * FROM marts.progress_history),
+
+limits AS (
     SELECT
         2.0 AS score_cap,           -- as in score_parts: a part scores from -2 to +2
         10.0 AS dilution_neutral_pct, -- % a year the share count grows at a score of 0
@@ -105,7 +108,7 @@ inputs AS (
         l.return_step_pct AS step, l.score_cap AS cap,
         printf('return on capital of %.0f%% (median of %d fiscal year%s)', q.roc_pct,
             q.roc_years, CASE WHEN q.roc_years = 1 THEN '' ELSE 's' END) AS text
-    FROM marts.quality_history AS q CROSS JOIN limits AS l
+    FROM quality_history AS q CROSS JOIN limits AS l
 
     UNION ALL
     SELECT
@@ -113,7 +116,7 @@ inputs AS (
         l.return_neutral_pct, l.return_step_pct, l.score_cap,
         printf('return on equity of %.0f%% (median of %d fiscal year%s)', q.roe_pct,
             q.roe_years, CASE WHEN q.roe_years = 1 THEN '' ELSE 's' END)
-    FROM marts.quality_history AS q CROSS JOIN limits AS l
+    FROM quality_history AS q CROSS JOIN limits AS l
 
     UNION ALL
     SELECT
@@ -121,7 +124,7 @@ inputs AS (
         q.cash_conversion, 1, l.conversion_neutral, l.conversion_step, l.warning_cap,
         printf('operating cash flow %.1f times net income over %d fiscal year%s',
             q.cash_conversion, q.cash_years, CASE WHEN q.cash_years = 1 THEN '' ELSE 's' END)
-    FROM marts.quality_history AS q CROSS JOIN limits AS l
+    FROM quality_history AS q CROSS JOIN limits AS l
 
     UNION ALL
     SELECT
@@ -131,7 +134,7 @@ inputs AS (
         printf('free cash flow after share-based pay %.0f%% of revenue over %d fiscal year%s',
             q.fcf_after_sbc_margin_pct, q.cash_years,
             CASE WHEN q.cash_years = 1 THEN '' ELSE 's' END)
-    FROM marts.quality_history AS q CROSS JOIN limits AS l
+    FROM quality_history AS q CROSS JOIN limits AS l
 
     UNION ALL
     SELECT
@@ -170,7 +173,7 @@ inputs AS (
         p.slug, p.period_end, p.latest, 'progress', 'growth', 1, 'all', p.revenue_growth_pct,
         1, l.growth_neutral_pct, l.growth_step_pct, l.score_cap,
         printf('revenue %+.0f%% in fiscal %d', p.revenue_growth_pct, p.fiscal_year)
-    FROM marts.progress_history AS p CROSS JOIN limits AS l
+    FROM progress_history AS p CROSS JOIN limits AS l
 
     UNION ALL
     SELECT
@@ -178,14 +181,14 @@ inputs AS (
         p.gross_margin_change_pts, 1, 0.0, l.margin_change_step_pts, l.score_cap,
         printf('gross margin %+.1f points to %.0f%%', p.gross_margin_change_pts,
             p.gross_margin_pct)
-    FROM marts.progress_history AS p CROSS JOIN limits AS l
+    FROM progress_history AS p CROSS JOIN limits AS l
 
     UNION ALL
     SELECT
         p.slug, p.period_end, p.latest, 'progress', 'leverage', 3, 'all', p.incremental_margin,
         1, 0.0, l.incremental_step, l.score_cap,
         printf('operating profit %+.2f for each unit of revenue added', p.incremental_margin)
-    FROM marts.progress_history AS p CROSS JOIN limits AS l
+    FROM progress_history AS p CROSS JOIN limits AS l
 
     UNION ALL
     SELECT
@@ -197,7 +200,7 @@ inputs AS (
                 CASE WHEN p.burn_change_pct < 0 THEN 'down' ELSE 'up' END,
                 abs(p.burn_change_pct))
         END
-    FROM marts.progress_history AS p CROSS JOIN limits AS l
+    FROM progress_history AS p CROSS JOIN limits AS l
 ),
 
 -- each input graded; a NULL figure drops out, as does a NaN, while an infinite one (debt and

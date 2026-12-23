@@ -12,8 +12,10 @@ MODEL (
 -- from the filing that gives the year's operating income. It also leaves out one-off gains
 -- typed under `adjustments:` in financials/<slug>.yaml (one_off_gains), which no filing tags.
 -- Gross profit is the filed line, else revenue less the cost of revenue.
-WITH revenue_years AS (
-    SELECT DISTINCT slug, period_end FROM marts.fin_annual_long WHERE concept = 'revenue'
+WITH fin_annual_long AS (SELECT * FROM marts.fin_annual_long),
+
+revenue_years AS (
+    SELECT DISTINCT slug, period_end FROM fin_annual_long WHERE concept = 'revenue'
 ),
 flows AS (
     -- fiscal years are anchored on the period end of the revenue line, and of the net income
@@ -24,7 +26,7 @@ flows AS (
     SELECT slug, period_end FROM revenue_years
     UNION
     SELECT n.slug, n.period_end
-    FROM marts.fin_annual_long AS n
+    FROM fin_annual_long AS n
     WHERE n.concept = 'net_income'
       AND NOT EXISTS (
           SELECT 1 FROM revenue_years AS r
@@ -74,7 +76,7 @@ wide AS (
             max(l.source_url)
         ) AS source_url
     FROM flows AS y
-    LEFT JOIN marts.fin_annual_long AS l ON l.slug = y.slug AND l.period_end = y.period_end
+    LEFT JOIN fin_annual_long AS l ON l.slug = y.slug AND l.period_end = y.period_end
     LEFT JOIN marts.balance_sheet AS b
         ON b.slug = y.slug AND b.period_end = y.period_end AND b.basis = 'annual'
     GROUP BY ALL
@@ -103,8 +105,8 @@ write_down_lines AS (
         sum(w.value) FILTER (
             WHERE w.concept IN ('impairment_intangible', 'impairment_tangible')
         ) AS impairment_by_class
-    FROM marts.fin_annual_long AS w
-    JOIN marts.fin_annual_long AS o
+    FROM fin_annual_long AS w
+    JOIN fin_annual_long AS o
         ON o.slug = w.slug AND o.period_end = w.period_end AND o.concept = 'op_income'
        AND o.accession IS NOT DISTINCT FROM w.accession
     WHERE w.concept IN (

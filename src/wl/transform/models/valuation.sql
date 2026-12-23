@@ -11,7 +11,9 @@ MODEL (
 -- Companies without borrowings usually tag no debt at all, so missing debt counts as zero once
 -- cash is reported; debt_reported keeps that visible. Without cash there is no net debt or EV.
 -- Net debt takes off short-term investments as it does cash (marts.balance_sheet).
-WITH priced AS (
+WITH fx_latest AS (SELECT * FROM marts.fx_latest),
+
+priced AS (
     SELECT
         c.slug, c.name, c.grp, c.quote_ccy, c.reporting_ccy,
         s.price, s.price_date, s.wk52_low, s.wk52_high,
@@ -27,8 +29,8 @@ WITH priced AS (
     FROM main.companies AS c
     LEFT JOIN marts.price_stats AS s USING (slug)
     LEFT JOIN marts.fin_ttm AS y USING (slug)
-    LEFT JOIN marts.fx_latest AS fq ON fq.quote = c.quote_ccy
-    LEFT JOIN marts.fx_latest AS fr ON fr.quote = c.reporting_ccy
+    LEFT JOIN fx_latest AS fq ON fq.quote = c.quote_ccy
+    LEFT JOIN fx_latest AS fr ON fr.quote = c.reporting_ccy
 ),
 
 capped AS (

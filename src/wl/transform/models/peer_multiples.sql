@@ -13,7 +13,9 @@ MODEL (
 -- market_cap_eur and change_52w_pct describe the peer for the peers list. A negative
 -- multiple (an enterprise value below zero: net cash above the market cap) counts, as the
 -- cheapest there is; a loss or negative EBITDA gives none (marts.listing_multiples).
-WITH limits AS (
+WITH listing_multiples AS (SELECT * FROM marts.listing_multiples),
+
+limits AS (
     SELECT 3 AS min_peers  -- as in peer_valuation
 ),
 
@@ -23,9 +25,9 @@ valued AS (
         t.value AS ttm, r.value AS reported, p.rep_period_end, p.rep_source_url
     FROM main.raw_peers AS p
     JOIN main.raw_industries AS i ON i.key = p.industry
-    LEFT JOIN marts.listing_multiples AS t
+    LEFT JOIN listing_multiples AS t
         ON t.symbol = p.symbol AND t.basis = 'ttm' AND t.metric = i.metric
-    LEFT JOIN marts.listing_multiples AS r
+    LEFT JOIN listing_multiples AS r
         ON r.symbol = p.symbol AND r.industry = p.industry AND r.basis = 'reported'
         AND r.metric = i.metric
 ),

@@ -114,6 +114,9 @@
   out one-off gains typed under `adjustments:` (`one_off_gains`), as the peers' typed EBITDA
   does. Never map non-operating impairments (investments, equity-method stakes, credit
   losses, inventory) to the impairment concepts.
+- A model names each mart once: one it needs twice is read in a first CTE of the same name
+  (`fin_annual AS (SELECT * FROM marts.fin_annual)`). DuckDB plans a view again at every
+  mention, with every view below it, so a second mention can cost seconds (a test checks it).
 - SQLMesh rewrites `concat_ws` so that one NULL part empties the whole string; build such
   text with `CASE ... ELSE '' END` parts instead.
 - `make_client` sends `sec_user_agent` (a name and email) to SEC hosts only; every other host

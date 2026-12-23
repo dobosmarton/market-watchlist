@@ -18,7 +18,9 @@ MODEL (
 --   held_back why a row waits: held or pinned, a round's or a month's limit, the list's size
 -- The limits per round count what the selection already did in the last round_days (its own
 -- record, selection_log; the owner's own changes, rule owner, never count).
-WITH limits AS (
+WITH watchlist_standing AS (SELECT * FROM marts.watchlist_standing),
+
+limits AS (
     SELECT
         2 AS adds_per_round,
         2 AS retirements_per_round,
@@ -78,7 +80,7 @@ due AS (
                 s.avg_score NULLS LAST, s.slug
             ROWS UNBOUNDED PRECEDING
         ) AS gone
-    FROM marts.watchlist_standing AS s
+    FROM watchlist_standing AS s
     WHERE s.rule IS NOT NULL
 ),
 
@@ -138,7 +140,7 @@ weakest AS (
     SELECT
         slug, name, view,
         row_number() OVER (ORDER BY view = 'weakened' DESC, avg_score NULLS LAST, slug) AS place
-    FROM marts.watchlist_standing
+    FROM watchlist_standing
     WHERE displaceable AND buyable
 ),
 

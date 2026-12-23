@@ -14,7 +14,15 @@ MODEL (
 -- has to decide on, a small bet bought past its size limits among them (marts.size_limits),
 -- and the score rows say which companies to consider buying or selling.
 -- Calendar rows and checks can lie ahead of today; the `signals` tool shows the next weeks.
-WITH limits AS (
+WITH profile AS (SELECT * FROM marts.profile),
+insider_trades AS (SELECT * FROM marts.insider_trades),
+calendar AS (SELECT * FROM marts.calendar),
+positions AS (SELECT * FROM marts.positions),
+short_interest AS (SELECT * FROM marts.short_interest),
+trials AS (SELECT * FROM marts.trials),
+size_limits AS (SELECT * FROM marts.size_limits),
+
+limits AS (
     SELECT
         10 AS cross_bars_limit,         -- crosses within the last 10 trading days
         5 AS extreme_bars_limit,        -- new 52-week highs or lows within the last 5
@@ -76,7 +84,7 @@ f AS (
             * 100 AS revenue_acceleration_pct
     FROM marts.fundamental_signals AS s
     CROSS JOIN limits AS l
-    JOIN marts.profile AS r USING (slug)
+    JOIN profile AS r USING (slug)
     JOIN bucket_limits AS b ON b.strategy = r.strategy
 ),
 d AS (SELECT * FROM marts.dilution CROSS JOIN limits),
@@ -86,7 +94,7 @@ buys AS (
         slug, person, role, id, max(trade_date) AS date, sum(shares) AS shares,
         sum(value) / sum(shares) AS avg_price, any_value(ccy) AS ccy,
         sum(value_eur) AS value_eur, any_value(url) AS url, any_value(source) AS source
-    FROM marts.insider_trades
+    FROM insider_trades
     WHERE code = 'P' AND NOT derivative
     GROUP BY slug, person, role, id
 ),
@@ -96,7 +104,7 @@ sales AS (
         slug, person, role, date_trunc('month', trade_date) AS month, max(trade_date) AS date,
         sum(shares) AS shares, sum(value_eur) AS value_eur, bool_and(planned) AS planned,
         arg_max(url, trade_date) AS url, any_value(source) AS source
-    FROM marts.insider_trades
+    FROM insider_trades
     WHERE code = 'S' AND NOT derivative
     GROUP BY slug, person, role, month
 ),
@@ -175,7 +183,7 @@ filed AS (
 -- the latest results day up to the latest close: "today" as far as the data goes
 reported AS (
     SELECT cal.slug, max(cal.date) AS date
-    FROM marts.calendar AS cal
+    FROM calendar AS cal
     WHERE cal.kind = 'results'
         AND cal.date <= (SELECT max(px.date) FROM main.raw_prices AS px)
     GROUP BY cal.slug
@@ -184,7 +192,7 @@ reported AS (
 review_due AS (
     SELECT
         r.slug, rep.date, r.last_review, r.open_checks,
-        (SELECT any_value(cal.url) FROM marts.calendar AS cal
+        (SELECT any_value(cal.url) FROM calendar AS cal
          WHERE cal.slug = r.slug AND cal.kind = 'results' AND cal.date = rep.date) AS url
     FROM marts.research AS r
     JOIN reported AS rep USING (slug)
@@ -214,7 +222,7 @@ held_on AS (
 -- the small bet traded last: the one that took the small bets past their cap
 newest_small_bet AS (
     SELECT slug, last_trade
-    FROM marts.positions
+    FROM positions
     WHERE bet = 'small bet'
     ORDER BY last_trade DESC, slug
     LIMIT 1
@@ -436,7 +444,7 @@ found AS (
         printf('Net debt %.1f times EBITDA', v.net_debt_ebitda),
         v.net_debt_ebitda, TRUE, 'financials', NULL
     FROM marts.valuation AS v
-    JOIN marts.profile AS r USING (slug)
+    JOIN profile AS r USING (slug)
     CROSS JOIN limits AS l
     WHERE v.net_debt_ebitda > l.leverage_limit AND NOT r.bank
 
@@ -450,7 +458,7 @@ found AS (
         ),
         q.cash_conversion, TRUE, 'financials', NULL
     FROM marts.quality AS q
-    JOIN marts.profile AS r USING (slug)
+    JOIN profile AS r USING (slug)
     CROSS JOIN limits AS l
     WHERE q.cash_lags_profit AND q.cash_years >= l.cash_lag_years AND NOT r.bank
 
@@ -549,7 +557,7 @@ found AS (
             END
         ),
         pct_float, TRUE, source, NULL
-    FROM marts.short_interest CROSS JOIN limits
+    FROM short_interest CROSS JOIN limits
     WHERE pct_float >= short_float_limit
 
     UNION ALL
@@ -561,7 +569,7 @@ found AS (
             pct_float
         ),
         change_pct, FALSE, source, NULL
-    FROM marts.short_interest CROSS JOIN limits
+    FROM short_interest CROSS JOIN limits
     WHERE change_pct >= short_jump_limit AND pct_float >= short_jump_float_limit
 
     UNION ALL
@@ -576,7 +584,7 @@ found AS (
 
     UNION ALL
     SELECT slug, date, 'calendar', kind, title, NULL, FALSE, source, url
-    FROM marts.calendar
+    FROM calendar
 
     -- Clinical trials (marts.trials, ClinicalTrials.gov): each version of a trial against the
     -- one before, dated by the newer one's posting, so a trial's first stored version gives
@@ -590,7 +598,7 @@ found AS (
             lower(replace(prior_status, '_', ' ')), title
         ),
         NULL, FALSE, source, url
-    FROM marts.trials
+    FROM trials
     WHERE status <> prior_status
 
     UNION ALL
@@ -602,7 +610,7 @@ found AS (
             strftime(t.primary_completion, '%-d %b %Y'), t.title
         ),
         date_diff('day', t.prior_primary_completion, t.primary_completion), FALSE, t.source, t.url
-    FROM marts.trials AS t
+    FROM trials AS t
     CROSS JOIN limits AS l
     WHERE abs(date_diff('day', t.prior_primary_completion, t.primary_completion))
         > l.trial_moved_days
@@ -615,7 +623,7 @@ found AS (
             title
         ),
         NULL, FALSE, source, url
-    FROM marts.trials
+    FROM trials
     WHERE prior_update IS NOT NULL AND prior_results_posted IS NULL AND results_posted IS NOT NULL
 
     -- the sector series an industry file names (marts.series_moves): a month's move at least
@@ -681,7 +689,7 @@ found AS (
             CASE WHEN o.gain_pct > 0 THEN '+' ELSE '' END, o.gain_pct, o.avg_cost, o.ccy,
             CASE WHEN o.gain_eur_pct > 0 THEN '+' ELSE '' END, o.gain_eur_pct),
         o.gain_pct, TRUE, 'trades', NULL
-    FROM marts.positions AS o
+    FROM positions AS o
     CROSS JOIN limits AS l
     WHERE o.gain_pct <= l.holding_down_limit OR o.gain_pct >= l.holding_up_limit
 
@@ -693,8 +701,8 @@ found AS (
             o.capital_pct, z.small_bet_limit_pct
         ),
         o.capital_pct, TRUE, 'trades', NULL
-    FROM marts.positions AS o
-    CROSS JOIN marts.size_limits AS z
+    FROM positions AS o
+    CROSS JOIN size_limits AS z
     WHERE o.bet = 'small bet' AND o.capital_pct > z.small_bet_limit_pct
 
     UNION ALL
@@ -706,7 +714,7 @@ found AS (
         ),
         z.small_bets_pct, TRUE, 'trades', NULL
     FROM newest_small_bet AS n
-    CROSS JOIN marts.size_limits AS z
+    CROSS JOIN size_limits AS z
     WHERE z.small_bets_pct > z.small_bets_limit_pct
 
     UNION ALL
@@ -756,6 +764,6 @@ SELECT
     s.standing,
     s.url,
     s.source,
-    s.slug IN (SELECT slug FROM marts.positions) AS held
+    s.slug IN (SELECT slug FROM positions) AS held
 FROM found AS s
 JOIN main.companies AS c USING (slug)

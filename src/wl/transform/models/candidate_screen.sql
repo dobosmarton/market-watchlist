@@ -30,7 +30,9 @@ MODEL (
 --                 stands: younger than look_days, and its next results not out yet. At most
 --                 outside_looks of them are companies the owner cannot buy yet
 -- "Today" is the newest close in the store, as in marts.signals.
-WITH limits AS (
+WITH peer_multiples AS (SELECT * FROM marts.peer_multiples),
+
+limits AS (
     SELECT
         300e6 AS min_cap_eur,
         10.0 AS min_discount_pct,
@@ -72,7 +74,7 @@ latest_look AS (
 
 medians AS (
     SELECT industry, median(value) AS on_basis, median(ttm) AS on_ttm
-    FROM marts.peer_multiples
+    FROM peer_multiples
     WHERE excluded IS NULL
     GROUP BY industry
 ),
@@ -123,7 +125,7 @@ readings AS (
         END AS ttm_pct
     FROM pool AS p
     LEFT JOIN main.raw_industries AS i ON i.key = p.industry
-    LEFT JOIN marts.peer_multiples AS m ON m.symbol = p.symbol AND m.industry = p.industry
+    LEFT JOIN peer_multiples AS m ON m.symbol = p.symbol AND m.industry = p.industry
     LEFT JOIN marts.listing_multiples AS t
         ON t.symbol = p.symbol AND t.basis = 'ttm' AND t.metric = i.metric
     LEFT JOIN medians AS d ON d.industry = p.industry

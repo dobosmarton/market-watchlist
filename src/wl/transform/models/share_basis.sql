@@ -10,7 +10,9 @@ MODEL (
 -- basis. The first restated year shows as a jump of about the split's ratio between two
 -- consecutive fiscal years, around the split's date; the years before it take the ratio.
 -- A split whose jump is not found (every year already restated, or no counts) changes nothing.
-WITH limits AS (
+WITH fin_annual AS (SELECT * FROM marts.fin_annual),
+
+limits AS (
     SELECT
         1.3 AS share_split_ratio,  -- a ratio at least this far from 1 changes the share count;
                                    -- closer to 1 is a distribution (see valuation_history)
@@ -21,7 +23,7 @@ counts AS (
     SELECT
         slug, period_end, shares_diluted,
         lag(shares_diluted) OVER (PARTITION BY slug ORDER BY period_end) AS previous
-    FROM marts.fin_annual
+    FROM fin_annual
     WHERE shares_diluted > 0
 ),
 
@@ -48,6 +50,6 @@ SELECT
     f.period_end,
     coalesce(product(r.ratio) FILTER (WHERE f.period_end < r.first_restated), 1.0)
         AS basis_factor
-FROM marts.fin_annual AS f
+FROM fin_annual AS f
 LEFT JOIN restated AS r USING (slug)
 GROUP BY f.slug, f.period_end

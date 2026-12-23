@@ -10,19 +10,21 @@ MODEL (
 -- marts.profile's (a small bet or a position), and capital_pct the cost's share of the capital
 -- stated in trades.yaml, null without one: the size limits (marts.size_limits) go by it.
 -- realised and realised_eur add up every sell so far, closed holdings included.
-WITH latest AS (
-    SELECT * FROM marts.trades
+WITH trades AS (SELECT * FROM marts.trades),
+
+latest AS (
+    SELECT * FROM trades
     QUALIFY row_number() OVER (PARTITION BY slug ORDER BY seq DESC) = 1
 ),
 opened AS (
     SELECT t.slug, min(t.date) AS opened, max(t.date) AS last_trade
-    FROM marts.trades AS t
+    FROM trades AS t
     JOIN latest AS l ON l.slug = t.slug AND l.holding = t.holding
     GROUP BY t.slug
 ),
 sold AS (
     SELECT slug, sum(realised) AS realised, sum(realised_eur) AS realised_eur
-    FROM marts.trades
+    FROM trades
     GROUP BY slug
 ),
 valued AS (

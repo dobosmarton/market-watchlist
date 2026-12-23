@@ -16,7 +16,9 @@ MODEL (
 --                fiscal year and to a year before it, where the company files both (a fourth
 --                quarter is in no 10-Q)
 -- A data source's quarters never come in: they cannot give the twelve months a year before.
-WITH limits AS (
+WITH interim_facts AS (SELECT * FROM marts.interim_facts),
+
+limits AS (
     SELECT
         10 AS match_days,       -- how far apart in days a year-earlier period may end or run
         7 AS start_days,        -- how long after a fiscal year's end the next may start
@@ -59,7 +61,7 @@ ytd AS (
     SELECT
         q.slug, q.concept, q.period_start, q.period_end, q.value,
         date_diff('day', q.period_start, q.period_end) AS days
-    FROM marts.interim_facts AS q
+    FROM interim_facts AS q
     JOIN years AS y ON y.slug = q.slug AND y.concept = q.concept AND y.recency = 1
     CROSS JOIN limits AS l
     WHERE q.kind = 'flow'
@@ -73,7 +75,7 @@ earlier AS (
     FROM ytd AS t
     CROSS JOIN (VALUES (1), (2)) AS b(years_back)
     CROSS JOIN limits AS l
-    JOIN marts.interim_facts AS p
+    JOIN interim_facts AS p
         ON p.slug = t.slug AND p.concept = t.concept AND p.kind = 'flow'
         AND abs(date_diff('day', p.period_end + b.years_back * INTERVAL 1 YEAR, t.period_end))
             <= l.match_days
@@ -99,7 +101,7 @@ trailing AS (
 -- before; a 10-Q gives cash flows only year to date, so they have one only in a first quarter
 latest_quarter AS (
     SELECT q.slug, q.concept, q.period_end, q.value
-    FROM marts.interim_facts AS q
+    FROM interim_facts AS q
     JOIN years AS y ON y.slug = q.slug AND y.concept = q.concept AND y.recency = 1
     CROSS JOIN limits AS l
     WHERE q.kind = 'flow'
@@ -113,7 +115,7 @@ quarters AS (
     SELECT n.slug, n.concept, n.period_end, n.value, p.value AS prior_value
     FROM latest_quarter AS n
     CROSS JOIN limits AS l
-    JOIN marts.interim_facts AS p
+    JOIN interim_facts AS p
         ON p.slug = n.slug AND p.concept = n.concept AND p.kind = 'flow'
         AND abs(date_diff('day', p.period_end + INTERVAL 1 YEAR, n.period_end)) <= l.match_days
         AND date_diff('day', p.period_start, p.period_end)

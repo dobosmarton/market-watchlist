@@ -13,7 +13,9 @@ MODEL (
 --   excess_peers_pct  return_pct - peers_return_pct
 --   excess_index_pct  return_eur_pct - index_return_pct
 -- A horizon that has not passed yet has no row. All in percentage points.
-WITH limits AS (
+WITH month_closes AS (SELECT * FROM marts.month_closes),
+
+limits AS (
     SELECT 3 AS min_peers  -- as in peer_valuation
 ),
 
@@ -23,9 +25,9 @@ spans AS (
         s.key, s.kind, s.date AS month, h.horizon,
         s.adj_close AS start_close, s.adj_close_eur AS start_eur,
         e.adj_close AS end_close, e.adj_close_eur AS end_eur
-    FROM marts.month_closes AS s
+    FROM month_closes AS s
     CROSS JOIN marts.return_horizons AS h
-    JOIN marts.month_closes AS e
+    JOIN month_closes AS e
         ON e.key = s.key AND e.date = last_day(s.date + to_months(h.horizon))
 ),
 

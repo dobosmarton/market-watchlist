@@ -19,7 +19,9 @@ MODEL (
 -- and for one we do not; a small bet's are start small, add on proof and stop. A company the
 -- owner's broker does not offer keeps its verdict, and its action says to wait. buy_from and
 -- sell_to are the company's thresholds, logged with each score (score_log).
-WITH limits AS (
+WITH score_parts AS (SELECT * FROM marts.score_parts),
+
+limits AS (
     SELECT
         50.0 AS neutral,          -- the score of a company whose parts average zero
         25.0 AS points_per_step,  -- score points per point of a part (parts run -2 to +2)
@@ -60,7 +62,7 @@ summed AS (
         bool_or(part IN ('history', 'peers')) AS has_valuation,
         string_agg(part, ', ' ORDER BY weight DESC, part) AS parts,
         any_value(ruleset) AS ruleset
-    FROM marts.score_parts
+    FROM score_parts
     GROUP BY slug
 ),
 
@@ -125,7 +127,7 @@ reasons AS (
         SELECT
             *,
             row_number() OVER (PARTITION BY slug ORDER BY abs(weight * score) DESC, part) AS n
-        FROM marts.score_parts
+        FROM score_parts
     )
     WHERE n <= 2
     GROUP BY slug

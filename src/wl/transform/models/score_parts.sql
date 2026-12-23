@@ -34,7 +34,9 @@ MODEL (
 -- not a finite number (a NaN would clamp to a full +2 or -2, since it sorts above every
 -- number); marts.scores re-weights the rest. metric names the multiple behind the history
 -- and peers parts; scale_version and ruleset are logged with each part.
-WITH limits AS (
+WITH own_valuation AS (SELECT * FROM marts.own_valuation),
+
+limits AS (
     SELECT
         2.0 AS score_cap,           -- a part scores from -score_cap to +score_cap
         36 AS min_history_months,   -- three years of month-ends
@@ -157,7 +159,7 @@ history_metric AS (
     FROM main.companies AS c
     CROSS JOIN limits AS l
     LEFT JOIN industry AS i USING (slug)
-    LEFT JOIN marts.own_valuation AS cyc ON cyc.slug = c.slug AND cyc.metric = 'ev_ebitda_cycle'
+    LEFT JOIN own_valuation AS cyc ON cyc.slug = c.slug AND cyc.metric = 'ev_ebitda_cycle'
 ),
 
 history AS (
@@ -169,7 +171,7 @@ history AS (
             n.label, h.current, h.percentile, strftime(h.since, '%b %Y'))
         || printf(' (its usual range %.1f to %.1f).', h.low, h.high) AS reason
     FROM history_metric AS m
-    JOIN marts.own_valuation AS h USING (slug, metric)
+    JOIN own_valuation AS h USING (slug, metric)
     JOIN labels AS n USING (metric)
     CROSS JOIN limits AS l
     WHERE h.months >= l.min_history_months AND isfinite(h.current)

@@ -17,8 +17,11 @@ MODEL (
 --   yoy_burn and its change            capex less operating cash flow, where it is above 0
 --                                      in both periods; capex the fiscal year never tagged
 --                                      counts as none, as in marts.funding
-WITH latest AS (
-    SELECT * FROM marts.fin_annual
+WITH fin_annual AS (SELECT * FROM marts.fin_annual),
+year_on_year AS (SELECT * FROM marts.year_on_year),
+
+latest AS (
+    SELECT * FROM fin_annual
     QUALIFY row_number() OVER (PARTITION BY slug ORDER BY period_end DESC) = 1
 ),
 
@@ -43,10 +46,10 @@ yoy AS (
         coalesce(x.prior_value, 0) - c.prior_value AS prior_burn,
         x.value IS NULL OR (x.basis = c.basis AND x.period_end = c.period_end)
             AS burn_comparable
-    FROM marts.year_on_year AS r
-    JOIN marts.year_on_year AS o ON o.slug = r.slug AND o.concept = 'op_income'
-    JOIN marts.year_on_year AS c ON c.slug = r.slug AND c.concept = 'cfo'
-    JOIN marts.year_on_year AS x ON x.slug = r.slug AND x.concept = 'capex'
+    FROM year_on_year AS r
+    JOIN year_on_year AS o ON o.slug = r.slug AND o.concept = 'op_income'
+    JOIN year_on_year AS c ON c.slug = r.slug AND c.concept = 'cfo'
+    JOIN year_on_year AS x ON x.slug = r.slug AND x.concept = 'capex'
     WHERE r.concept = 'revenue'
 )
 SELECT
@@ -98,7 +101,7 @@ SELECT
 FROM latest AS l
 LEFT JOIN marts.fin_ttm AS t ON t.slug = l.slug AND t.fiscal_year_end = l.period_end
 LEFT JOIN yoy AS y ON y.slug = l.slug
-LEFT JOIN marts.fin_annual AS p
+LEFT JOIN fin_annual AS p
     ON p.slug = l.slug AND date_diff('month', p.period_end, l.period_end) BETWEEN 11 AND 13
-LEFT JOIN marts.fin_annual AS o
+LEFT JOIN fin_annual AS o
     ON o.slug = l.slug AND date_diff('month', o.period_end, l.period_end) BETWEEN 33 AND 39
