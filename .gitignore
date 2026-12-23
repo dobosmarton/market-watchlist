@@ -19,6 +19,8 @@ watchlist.yaml.bak
 /financials/
 /research/
 /industries/
+/candidates/
+selection.yaml
 trades.yaml
 trades.yaml.bak
 .trades.yaml.tmp

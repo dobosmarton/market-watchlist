@@ -32,6 +32,7 @@ metric_of AS (
     SELECT m.slug, i.key AS industry, i.name AS industry_name, i.metric,
         i.benchmark_industry, i.benchmark_region
     FROM main.raw_industry_members AS m
+    JOIN main.companies AS c USING (slug)  -- a retired company stays a member, for its record
     JOIN main.raw_industries AS i ON i.key = m.industry
 ),
 

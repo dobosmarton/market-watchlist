@@ -17,8 +17,10 @@ MODEL (
 -- is the decision score's ruleset (marts.score_parts).
 -- bet: how the strategy is held (marts.rulesets): an emerging or pre-revenue company as a small
 -- bet, an established company, or one without a fiscal year, as a position.
--- bank: its industry is valued on P/E, as a bank's or an insurer's is: its debt is its raw
--- material and its cash flows are its trade, so the score and the signals leave both alone.
+-- bank: its industry is valued on P/E and is in the financials sector (or names none), as a
+-- bank's or an insurer's is: its debt is its raw material and its cash flows are its trade, so
+-- the score and the signals leave both alone. An industry of another sector may be valued on
+-- P/E too (where leases distort EV/EBITDA, say); its companies are no banks.
 -- burns_cash and runway_years are marts.funding's.
 WITH limits AS (
     SELECT 3 AS years, 50e6 AS emerging_revenue_eur
@@ -76,7 +78,7 @@ SELECT
         SELECT m.slug
         FROM main.raw_industry_members AS m
         JOIN main.raw_industries AS i ON i.key = m.industry
-        WHERE i.metric = 'pe'
+        WHERE i.metric = 'pe' AND coalesce(i.sector, 'financials') = 'financials'
     ) AS bank,
     f.burns_cash, f.runway_years
 FROM main.companies AS c

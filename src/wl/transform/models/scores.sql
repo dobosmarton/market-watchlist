@@ -16,7 +16,8 @@ MODEL (
 -- bet, added to only on proof: a held one that scores buy holds until a check passes after
 -- the last buy, never adding because the price fell. coverage_pct is the share of the full
 -- weight the parts present carry. action says the verdict in words, for a company we hold
--- and for one we do not; a small bet's are start small, add on proof and stop. buy_from and
+-- and for one we do not; a small bet's are start small, add on proof and stop. A company the
+-- owner's broker does not offer keeps its verdict, and its action says to wait. buy_from and
 -- sell_to are the company's thresholds, logged with each score (score_log).
 WITH limits AS (
     SELECT
@@ -137,12 +138,14 @@ SELECT
         WHEN j.research_first THEN 'research first'
         WHEN w.verdict IS NULL THEN 'no verdict yet'
         WHEN j.held THEN w.action_held
+        WHEN j.verdict = 'buy' AND NOT c.buyable THEN 'buy once your broker offers it'
         ELSE w.action
     END AS action,
     r.reasons,
     (SELECT max(date) FROM main.raw_prices) AS as_of,
     j.buy_from,
-    l.sell_to
+    l.sell_to,
+    c.buyable
 FROM judged AS j
 CROSS JOIN limits AS l
 JOIN main.companies AS c USING (slug)

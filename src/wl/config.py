@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import TYPE_CHECKING, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -50,6 +51,8 @@ class Company(_Frozen):
     strategy: Strategy | None = None
     # a company whose trials we follow: its name as ClinicalTrials.gov gives the lead sponsor
     trials_sponsor: str | None = Field(default=None, min_length=1)
+    # false: the owner's broker does not offer it yet; it is followed for the day it does
+    buyable: bool = True
 
     @model_validator(mode="after")
     def _euronext_needs_a_euronext_listing(self) -> Company:
@@ -64,18 +67,35 @@ class Company(_Frozen):
         return self.sources.financials == "esef" and self.lei is None
 
 
+class RetiredCompany(Company):
+    """A company that left the watchlist and keeps its record, so it can come back."""
+
+    retired_on: date
+    reason: str = Field(min_length=1)
+
+    def reinstated(self) -> Company:
+        """Its entry as it stood on the watchlist."""
+        return Company.model_validate(self.model_dump(exclude={"retired_on", "reason"}))
+
+
 class Watchlist(_Frozen):
     companies: tuple[Company, ...]
+    # left the list: only their month-end closes and research are still read, for the record
+    retired: tuple[RetiredCompany, ...] = ()
 
-    @field_validator("companies")
-    @classmethod
-    def _unique_slugs(cls, value: tuple[Company, ...]) -> tuple[Company, ...]:
-        slugs = [c.slug for c in value]
+    @model_validator(mode="after")
+    def _unique_slugs(self) -> Watchlist:
+        slugs = [c.slug for c in self.with_retired]
         dupes = sorted({s for s in slugs if slugs.count(s) > 1})
         if dupes:
             msg = f"duplicate slugs in watchlist: {', '.join(dupes)}"
             raise ValueError(msg)
-        return value
+        return self
+
+    @property
+    def with_retired(self) -> tuple[Company, ...]:
+        """Every company with a record: those on the list, then those that left it."""
+        return (*self.companies, *self.retired)
 
     def get(self, slug: str) -> Company:
         for company in self.companies:
@@ -85,7 +105,11 @@ class Watchlist(_Frozen):
         raise KeyError(msg)
 
     def currencies(self) -> set[str]:
-        return {c.listing.ccy for c in self.companies} | {c.reporting_ccy for c in self.companies}
+        """Every currency the figures need; a retired company's closes are still read in EUR."""
+        return {
+            *(c.listing.ccy for c in self.with_retired),
+            *(c.reporting_ccy for c in self.companies),
+        }
 
 
 def load_watchlist(path: Path) -> Watchlist:

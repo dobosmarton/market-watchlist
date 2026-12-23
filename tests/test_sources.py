@@ -4,7 +4,8 @@ import contextlib
 import math
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING
+from types import MappingProxyType
+from typing import TYPE_CHECKING, ClassVar
 
 import httpx
 import pandas as pd
@@ -23,6 +24,8 @@ from wl.sources.prices import EuronextProvider, TwelveDataProvider, YahooProvide
 from .conftest import fixture_bytes, make_company, us_fact
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from wl.config import Company, Watchlist
     from wl.models import Fact
 
@@ -355,6 +358,8 @@ def test_euronext_without_isin_is_a_missing_identifier(client: httpx.Client) -> 
 class _YahooTicker:
     """Stands in for yfinance's Ticker: three sessions, one missing its open, one its close."""
 
+    history_metadata: ClassVar[Mapping[str, str]] = MappingProxyType({"currency": "EUR"})
+
     def __init__(self, symbol: str) -> None:
         self.symbol = symbol
 
@@ -388,6 +393,23 @@ def test_yahoo_drops_a_session_without_its_close(yahoo_bars: list[PriceBar]) -> 
 
 def test_yahoo_keeps_a_missing_price_unknown_never_nan(yahoo_bars: list[PriceBar]) -> None:
     assert [(b.open, b.volume) for b in yahoo_bars] == [(10.0, 1200.0), (None, 1500.0)]
+
+
+def test_yahoo_prices_quoted_in_pence_are_stored_in_pounds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import yfinance  # noqa: PLC0415
+
+    class London(_YahooTicker):
+        history_metadata: ClassVar[Mapping[str, str]] = MappingProxyType({"currency": "GBp"})
+
+    monkeypatch.setattr(yfinance, "Ticker", London)
+    first, second = YahooProvider(OCTOBER).fetch(make_company(ccy="GBP", prices="yahoo"))
+
+    assert (first.open, first.high, first.low, first.close) == pytest.approx(
+        (0.1, 0.105, 0.098, 0.102)
+    )
+    assert (second.close, second.volume, second.ccy) == (pytest.approx(0.106), 1500.0, "GBP")
 
 
 @respx.mock

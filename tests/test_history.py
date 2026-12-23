@@ -99,6 +99,22 @@ def test_the_provider_keeps_each_finished_months_last_daily_close(
     assert [(c.date, c.close) for c in found.closes] == [(date(2026, 10, 31), 18.0)]
 
 
+def test_a_history_quoted_in_pence_is_stored_in_pounds(monkeypatch: pytest.MonkeyPatch) -> None:
+    import yfinance  # noqa: PLC0415
+
+    class London(_DailyTicker):
+        history_metadata: ClassVar[Mapping[str, str]] = MappingProxyType({"currency": "GBp"})
+
+    monkeypatch.setattr(yfinance, "Ticker", London)
+
+    (found,) = YahooHistoryProvider(WINDOW).fetch(make_company(ccy="GBP"))
+
+    (october,) = found.closes
+    assert (october.close, october.adj_close, october.ccy) == (
+        pytest.approx(0.18), pytest.approx(0.18), "GBP",
+    )  # fmt: skip
+
+
 def test_no_prices_from_yahoo_is_a_failure_not_an_empty_history(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

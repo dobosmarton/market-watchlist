@@ -139,6 +139,9 @@
     source_url: VARCHAR
     fetched_at: TIMESTAMP
     grounds_event: VARCHAR
+    exit_kind: VARCHAR
+    exit_note: VARCHAR
+    exit_agreed: BOOLEAN
 - name: main.raw_checks
   columns:
     slug: VARCHAR
@@ -196,6 +199,7 @@
     hype_summary: VARCHAR
     hype_reviewed: DATE
     fetched_at: TIMESTAMP
+    sector: VARCHAR
 - name: main.raw_industry_members
   columns:
     industry: VARCHAR
@@ -286,6 +290,61 @@
     reporting_ccy: VARCHAR
     fiscal_year_end_month: INTEGER
     strategy: VARCHAR
+    yahoo: VARCHAR
+    buyable: BOOLEAN
+- name: main.retired_companies
+  columns:
+    slug: VARCHAR
+    name: VARCHAR
+    grp: VARCHAR
+    yahoo: VARCHAR
+    retired_on: DATE
+    reason: VARCHAR
+- name: main.raw_candidates
+  columns:
+    key: VARCHAR
+    symbol: VARCHAR
+    name: VARCHAR
+    industry: VARCHAR
+    found_by: VARCHAR
+    has_entry: BOOLEAN
+    fetched_at: TIMESTAMP
+    buyable: BOOLEAN
+- name: main.raw_candidate_looks
+  columns:
+    key: VARCHAR
+    date: DATE
+    verdict: VARCHAR
+    case_for: VARCHAR
+    risks: VARCHAR
+    next_results: DATE
+    sources: INTEGER
+    second_date: DATE
+    second_agrees: BOOLEAN
+    second_note: VARCHAR
+    fetched_at: TIMESTAMP
+- name: main.raw_selection
+  columns:
+    enabled: BOOLEAN
+    target: INTEGER
+    min: INTEGER
+    max: INTEGER
+    fetched_at: TIMESTAMP
+    outside: INTEGER
+- name: main.raw_selection_names
+  columns:
+    kind: VARCHAR
+    value: VARCHAR
+    fetched_at: TIMESTAMP
+- name: main.selection_log
+  columns:
+    date: DATE
+    slug: VARCHAR
+    name: VARCHAR
+    change: VARCHAR
+    rule: VARCHAR
+    reason: VARCHAR
+    logged_at: TIMESTAMP
 - name: main.concept_map
   columns:
     concept: VARCHAR

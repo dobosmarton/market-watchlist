@@ -177,6 +177,7 @@ async def test_server_lists_the_tools_and_answers_from_the_marts(served: Setting
         assert tools == {
             "describe", "companies", "valuation", "financials", "prices", "gaps", "query",
             "refresh", "lookup_company", "add_company", "update_company", "remove_company",
+            "retire_company", "reinstate_company", "candidates",
             "chart", "signals", "research", "thesis", "positions", "trades", "add_trade",
             "add_trades", "remove_trade", "reconcile", "scores", "score", "industries",
             "track_record",

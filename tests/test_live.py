@@ -276,3 +276,78 @@ def test_lookup_reports_network_errors(settings: Settings) -> None:
     respx.get(sec.TICKERS_URL).mock(return_value=httpx.Response(403))
     with pytest.raises(ToolError, match="lookup failed"):
         lookup(settings, "SAP")
+
+
+# ---------------------------------------------------------------------- retiring
+TODAY = date(2026, 12, 1)
+WHY = "Its thesis broke"
+
+
+def test_retire_keeps_the_record_and_drops_the_rest(listed: Settings, refresh: FakeRefresh) -> None:
+    live.retire_company(listed, "acme", live.Why("owner", WHY, TODAY))
+    assert refresh.calls == []
+    assert slugs_in_file(listed) == ["euro-co"]
+    assert stored(listed, "SELECT slug, retired_on, reason FROM retired_companies") == [
+        {"slug": "acme", "retired_on": TODAY, "reason": WHY}
+    ]
+    assert stored(listed, "SELECT count(*) AS n FROM raw_prices WHERE slug = 'acme'") == [{"n": 0}]
+    assert exported(listed) == ["euro-co"]
+
+
+@pytest.mark.usefixtures("refresh")
+def test_a_held_company_never_retires(listed: Settings) -> None:
+    listed.trades_path.write_text(
+        "trades:\n  - {id: t1, slug: acme, date: 2026-10-01, side: buy, shares: 2, price: 10}\n"
+    )
+    with pytest.raises(live.ChangeRefusedError, match="acme is held"):
+        live.retire_company(listed, "acme", live.Why("owner", WHY, TODAY))
+    assert slugs_in_file(listed) == ["acme", "euro-co"]
+
+
+def test_reinstate_fetches_the_company_again(listed: Settings, refresh: FakeRefresh) -> None:
+    live.retire_company(listed, "acme", live.Why("owner", WHY, TODAY))
+    live.reinstate_company(listed, "acme")
+    assert refresh.calls == [["acme"]]
+    assert sorted(slugs_in_file(listed)) == ["acme", "euro-co"]
+
+
+def test_reinstate_without_prices_leaves_it_retired(listed: Settings, refresh: FakeRefresh) -> None:
+    live.retire_company(listed, "acme", live.Why("owner", WHY, TODAY))
+    refresh.failing_prices.add("acme")
+    with pytest.raises(live.ChangeRefusedError, match="no prices for acme"):
+        live.reinstate_company(listed, "acme")
+    assert [c.slug for c in load_watchlist(listed.watchlist_path).retired] == ["acme"]
+
+
+def test_a_company_the_broker_now_offers_is_marked_and_logged(
+    listed: Settings, refresh: FakeRefresh
+) -> None:
+    kinds = "SELECT change FROM selection_log ORDER BY change"
+    for buyable, changed in ((False, True), (False, False), (True, True)):
+        assert live.set_buyable(listed, "acme", buyable=buyable, today=TODAY) is changed
+        assert load_watchlist(listed.watchlist_path).get("acme").buyable is buyable
+        assert stored(listed, "SELECT buyable FROM companies WHERE slug = 'acme'") == [
+            {"buyable": buyable}
+        ]
+    assert stored(listed, kinds) == [{"change": "buyable"}, {"change": "not_buyable"}]
+    assert refresh.calls == []
+
+
+def test_only_a_listed_company_is_marked_buyable(listed: Settings) -> None:
+    with pytest.raises(live.ChangeRefusedError, match="not on the watchlist"):
+        live.set_buyable(listed, "nobody", buyable=True, today=TODAY)
+
+
+def test_only_a_retired_company_comes_back(listed: Settings) -> None:
+    with pytest.raises(live.ChangeRefusedError, match="not among the retired"):
+        live.reinstate_company(listed, "acme")
+
+
+@pytest.mark.usefixtures("refresh")
+def test_the_retire_tools(listed: Settings) -> None:
+    retired = call(listed, "retire_company", {"slug": "acme", "reason": WHY})
+    assert retired.structured_content is not None
+    assert retired.structured_content["retired"] == "acme"
+    back = call(listed, "reinstate_company", {"slug": "acme"})
+    assert back.structured_content is not None
+    assert back.structured_content["slug"] == "acme"

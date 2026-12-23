@@ -108,6 +108,7 @@ class CalendarEvent(_Record):
 RESEARCH = "research"  # the source of everything read from research/<slug>.yaml
 
 type ThesisChange = Literal["first review", "strengthened", "weakened", "mixed", "unchanged"]
+type ExitKind = Literal["takeover", "delisting", "insolvency", "thesis_broken", "industry_broken"]
 type CheckStatus = Literal["open", "passed", "partly", "failed", "dropped"]
 
 
@@ -121,6 +122,11 @@ class Review(_Record):
     note: str
     source_url: str | None
     grounds_event: str | None  # the named event a review that moved the view rests on
+    # something drastic changed, so the company should leave the watchlist; it does once a
+    # second opinion agreed (never while it is held)
+    exit_kind: ExitKind | None = None
+    exit_note: str | None = None
+    exit_agreed: bool | None = None  # none: no second opinion yet
 
 
 class ReviewGround(_Record):
@@ -218,6 +224,12 @@ type Multiple = Literal["ev_ebitda", "pe", "ev_sales", "price_cash"]
 type TrendLevel = Literal["strong_headwind", "headwind", "neutral", "tailwind", "strong_tailwind"]
 type HypeLevel = Literal["none", "building", "peak", "deflating", "washed_out"]
 type AssessmentKind = Literal["long_term", "hype"]
+# the eleven sectors of the common market classification (GICS)
+type Sector = Literal[
+    "energy", "materials", "industrials", "consumer_discretionary", "consumer_staples",
+    "health_care", "financials", "information_technology", "communication_services",
+    "utilities", "real_estate",
+]  # fmt: skip
 
 
 class Industry(_Record):
@@ -226,6 +238,7 @@ class Industry(_Record):
     key: str  # the file's name
     name: str
     region: str  # where its companies compete: Global, Europe, North America ...
+    sector: Sector | None  # the broad sector it belongs to; feeds no score
     cyclical: bool  # earnings swing with a cycle, so history uses the cycle-adjusted multiple
     metric: Multiple  # the multiple its companies are compared on
     benchmark_industry: str | None  # the matching row of the aggregated industry averages
@@ -412,6 +425,82 @@ class IndustryBenchmark(_Record):
     ev_ebitda: float | None  # firms with positive EBITDA
     pe: float | None  # aggregate market cap over net income, profitable firms
     ev_sales: float | None
+
+
+type FoundBy = Literal["peer", "screen"]
+type LookVerdict = Literal["promote", "watch", "drop"]
+
+
+class Candidate(_Record):
+    """A company looked at for a place on the watchlist (candidates/<key>.yaml)."""
+
+    key: str  # the slug it would get
+    symbol: str  # its Yahoo symbol
+    name: str
+    industry: str  # the industry file it belongs to
+    found_by: FoundBy
+    has_entry: bool  # its watchlist entry is written, so it can be added
+    buyable: bool | None  # whether the owner's broker offers it; None: not checked
+
+
+class CandidateLook(_Record):
+    """A first look at a candidate, with the second opinion on it."""
+
+    key: str
+    date: date
+    verdict: LookVerdict
+    case_for: str
+    risks: str
+    next_results: date | None  # the look goes stale on this day
+    sources: int  # how many sourced claims it rests on
+    second_date: date | None
+    second_agrees: bool | None
+    second_note: str | None
+
+
+class SelectionLimits(_Record):
+    """The owner's size limits for the list, and whether the selection may change it."""
+
+    enabled: bool
+    target: int
+    min: int
+    max: int
+    outside: int  # places for companies the owner cannot buy yet, on top of the size
+
+
+type SelectionNameKind = Literal["pinned", "blocked", "market", "followed"]
+
+
+class SelectionName(_Record):
+    """A slug that never retires, a symbol never proposed, or an allowed Yahoo suffix."""
+
+    kind: SelectionNameKind
+    value: str
+
+
+@dataclass(frozen=True, slots=True)
+class Bench:
+    """The candidate files and the owner's controls, read together."""
+
+    candidates: tuple[Candidate, ...]
+    looks: tuple[CandidateLook, ...]
+    limits: SelectionLimits
+    names: tuple[SelectionName, ...]
+
+
+type ListChangeKind = Literal["added", "retired", "buyable", "not_buyable"]
+OWNER = "owner"  # the rule of a change the owner made by hand
+
+
+class ListChange(_Record):
+    """A company that joined the watchlist or left it, or that can now be bought, and why."""
+
+    date: date
+    slug: str
+    name: str
+    change: ListChangeKind
+    rule: str  # candidate, a rule of marts.watchlist_standing, displaced or owner
+    reason: str
 
 
 type TradeSide = Literal["buy", "sell"]

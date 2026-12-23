@@ -45,6 +45,7 @@ from wl.signal_sources import (
 )
 from wl.sources import (
     bafin,
+    candidates,
     clinicaltrials,
     damodaran,
     edgar,
@@ -84,7 +85,7 @@ if TYPE_CHECKING:
     from datetime import date
 
     from wl.config import Company
-    from wl.models import FxRate, Ledger
+    from wl.models import Bench, FxRate, Ledger
     from wl.settings import Settings
     from wl.sources.base import Provider
 
@@ -105,6 +106,7 @@ class Job(StrEnum):
     TRADES = "trades"
     HISTORY = "history"
     INDUSTRIES = "industries"
+    CANDIDATES = "candidates"
     PEERS = "peers"
     BENCHMARKS = "benchmarks"
     TRIALS = "trials"
@@ -114,7 +116,9 @@ class Job(StrEnum):
 # What a watchlist change fetches for its company; the other jobs wait for a refresh.
 CORE_JOBS = (Job.FX, Job.PRICES, Job.FINANCIALS)
 # Jobs that read one source for the whole list, whichever companies a refresh was asked for.
-WHOLE_LIST_JOBS = (Job.FX, Job.TRADES, Job.INDUSTRIES, Job.PEERS, Job.BENCHMARKS, Job.SERIES)
+WHOLE_LIST_JOBS = (
+    Job.FX, Job.TRADES, Job.INDUSTRIES, Job.CANDIDATES, Job.PEERS, Job.BENCHMARKS, Job.SERIES,
+)  # fmt: skip
 DAYS_PER_YEAR = 365
 RECENT_RATE_DAYS = 10  # enough days back to hold an ECB rate for a currency seen today
 OWN_INTERIM = "own"  # a company whose own interim figures (10-Qs or typed) give its TTM
@@ -237,14 +241,32 @@ class IndustriesJob:
 
 
 @dataclass(frozen=True, slots=True)
+class CandidatesJob:
+    """The candidate files and the owner's controls, read together: one bad file writes nothing."""
+
+    load: Callable[[Watchlist], Bench]
+    write: Callable[[Bench], int]
+
+    def run(self, watchlist: Watchlist) -> RunReport:
+        try:
+            bench = self.load(watchlist)
+        except ProviderError as exc:
+            log.warning("refresh.failed", job=Job.CANDIDATES, error=str(exc))
+            return RunReport(Job.CANDIDATES, failed={Job.CANDIDATES: str(exc)})
+        return RunReport(
+            Job.CANDIDATES, rows=self.write(bench), ok=[c.key for c in bench.candidates]
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class PeersJob:
-    """Raw amounts for every peer and every watchlist company, symbol by symbol.
+    """Raw amounts for every peer, candidate and watchlist company, symbol by symbol.
 
     Afterwards it fetches the ECB rates of the currencies it met, which the watchlist's own
     FX job does not cover, so the multiples can be worked out in one currency.
     """
 
-    peer_symbols: Callable[[], list[str]]
+    symbols: Callable[[], list[str]]  # of the peers and the candidates
     fetch: Callable[[str, str | None], ListingFigures]
     write: Callable[[Sequence[ListingFigures]], int]
     fetch_rates: Callable[[set[str]], list[FxRate]]
@@ -260,9 +282,9 @@ class PeersJob:
         return report
 
     def _fetch_all(self, ours: Mapping[str, str], report: RunReport) -> list[ListingFigures]:
-        """Fetch every watchlist and peer symbol once; ``ours`` maps a symbol to its slug."""
+        """Fetch every symbol once; ``ours`` maps a symbol to its slug."""
         found: list[ListingFigures] = []
-        for symbol in sorted({*ours, *self.peer_symbols()}):
+        for symbol in sorted({*ours, *self.symbols()}):
             try:
                 found.append(self.fetch(symbol, ours.get(symbol)))
             except MissingIdentifierError as exc:
@@ -355,16 +377,20 @@ class TradesJob:
 
 @dataclass(frozen=True)
 class CompanyJob[T]:
-    """Fetches one kind of record company by company, from the source each company names."""
+    """Fetches one kind of record company by company, from the source each company names.
+
+    ``with_retired`` covers the companies that left the list too: what the track record reads.
+    """
 
     job: Job
     source_of: Callable[[Company], str]
     providers: Mapping[str, Provider[T]]
     write: Callable[[Company, Sequence[T]], int]
+    with_retired: bool = False
 
     def run(self, watchlist: Watchlist) -> RunReport:
         report = RunReport(self.job)
-        for company in watchlist.companies:
+        for company in watchlist.with_retired if self.with_retired else watchlist.companies:
             self._refresh(company, report)
         return report
 
@@ -419,7 +445,7 @@ def run_refresh(
     if slugs is not None:
         chosen = Watchlist(companies=tuple(c for c in watchlist.companies if c.slug in slugs))
     with Store.open(settings) as store, make_client(settings) as client:
-        store.sync_companies(watchlist.companies)
+        store.sync_watchlist(watchlist)
         built = build_jobs(store, client, settings)
         selected = built.items() if jobs is None else [(job, built[job]) for job in jobs]
         reports = [
@@ -443,12 +469,12 @@ def last_weekday_before(day: date) -> date:
 def run_late_prices(settings: Settings, watchlist: Watchlist, today: date) -> list[RunReport]:
     """Fetch the closes again for the companies still without the last weekday's close.
 
-    Yahoo posts some venues' daily bars hours after the others, so the morning refresh can
+    Yahoo posts some venues' daily bars hours after the others, so the full refresh can
     miss them. With every close in, nothing is fetched or rebuilt and no report comes back.
     A public holiday makes a company look stale; the pass then fetches nothing new.
     """
     with Store.open(settings) as store:
-        store.sync_companies(watchlist.companies)
+        store.sync_watchlist(watchlist)
         stale = store.stale_price_slugs(last_weekday_before(today))
     if not stale:
         return []
@@ -557,6 +583,7 @@ def build_jobs(store: Store, client: httpx.Client, settings: Settings) -> dict[J
         source_of=lambda _company: research.SOURCE,
         providers={research.SOURCE: ResearchProvider(settings.research_dir)},
         write=lambda company, found: store.replace_research(company.slug, found),
+        with_retired=True,
     )
     long_window = DateRange.last_days(settings.valuation_history_years * DAYS_PER_YEAR)
     history = HistoryJob(
@@ -566,6 +593,7 @@ def build_jobs(store: Store, client: httpx.Client, settings: Settings) -> dict[J
             source_of=lambda _company: price_history.SOURCE,
             providers={price_history.SOURCE: YahooHistoryProvider(long_window)},
             write=lambda company, found: store.replace_price_history(company.slug, found),
+            with_retired=True,
         ),
         peer_closes=MarketClosesJob(
             symbols=store.peer_symbols,
@@ -598,8 +626,12 @@ def build_jobs(store: Store, client: httpx.Client, settings: Settings) -> dict[J
             load=partial(industries.load_industries, settings.industries_dir),
             write=store.replace_industries,
         ),
+        Job.CANDIDATES: CandidatesJob(
+            load=partial(candidates.load_bench, settings.candidates_dir, settings.selection_path),
+            write=store.replace_bench,
+        ),
         Job.PEERS: PeersJob(
-            peer_symbols=store.peer_symbols,
+            symbols=store.figure_symbols,
             fetch=lambda symbol, slug: yahoo_figures.fetch_figures(symbol, slug, today),
             write=store.upsert_listing_figures,
             fetch_rates=partial(fx.fetch_rates, client, DateRange.last_days(RECENT_RATE_DAYS)),

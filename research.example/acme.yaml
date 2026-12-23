@@ -16,6 +16,12 @@
 #                    with the review's source_url behind it.
 #          Name checks, an event or both; a round with nothing to cite leaves the view
 #          unchanged.
+#          exit: only when something drastic changed, so that the company should leave the
+#          watchlist (never for a high price or a low score). The review rests on an event or
+#          a failed check, and the company leaves once the second opinion agrees:
+#            kind    takeover | delisting | insolvency | thesis_broken | industry_broken
+#            note    what changed, in one sentence
+#            second  agrees (true | false) and a note, by an agent that argued for keeping it
 # checks   what the thesis waits for. id: lower-case letters, digits and dashes, unique.
 #          added: the day the check was written, on or before its due and judged dates.
 #          status: open (the default) | passed | partly | failed | dropped; once it is no

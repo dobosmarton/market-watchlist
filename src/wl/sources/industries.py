@@ -26,6 +26,7 @@ from wl.models import (
     IndustrySeries,
     Multiple,
     Peer,
+    Sector,
     TrendLevel,
 )
 from wl.sources.base import MissingIdentifierError, ProviderError
@@ -165,6 +166,7 @@ class _Series(_Strict):
 class _File(_Strict):
     name: str = Field(min_length=1)
     region: str = Field(min_length=1)
+    sector: Sector | None = None
     cyclical: bool = False
     metric: Multiple
     companies: tuple[str, ...] = ()
@@ -197,7 +199,8 @@ class _File(_Strict):
 def load_industries(directory: Path, watchlist: Watchlist) -> list[IndustryFile]:
     """Read every industry file: a skip without the directory, a failure for a bad file.
 
-    A company belongs to at most one industry and has to be on the watchlist.
+    A company belongs to at most one industry and has to be on the watchlist. One that retired
+    stays in its industry, whose peers its track record is measured against.
     """
     paths = sorted(directory.glob("*.yaml")) if directory.is_dir() else []
     if not paths:
@@ -205,7 +208,7 @@ def load_industries(directory: Path, watchlist: Watchlist) -> list[IndustryFile]
         raise MissingIdentifierError(msg)
 
     files = [parse_industry(path) for path in paths]
-    _check_members(files, {company.slug for company in watchlist.companies})
+    _check_members(files, {company.slug for company in watchlist.with_retired})
     return files
 
 
@@ -253,7 +256,8 @@ def _check_members(files: Sequence[IndustryFile], listed: Collection[str]) -> No
 def _industry(key: str, file: _File) -> Industry:
     long_term, hype, benchmark = file.long_term, file.hype, file.benchmark
     return Industry(
-        key=key, name=file.name, region=file.region, cyclical=file.cyclical, metric=file.metric,
+        key=key, name=file.name, region=file.region, sector=file.sector,
+        cyclical=file.cyclical, metric=file.metric,
         benchmark_industry=benchmark.industry if benchmark else None,
         benchmark_region=benchmark.region if benchmark else None,
         long_term_level=long_term.level if long_term else None,

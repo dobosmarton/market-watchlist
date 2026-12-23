@@ -6,7 +6,7 @@ currency (a stock quoted in NOK that reports in USD gets an EV/EBITDA ten times 
 so the multiples are worked out in ``marts.listing_multiples`` with ECB rates.
 Unofficial and for personal use, like the Yahoo prices. Needs the ``yahoo`` extra.
 
-The readers at the end (``number``, ``currency``, ``major_unit``) serve every Yahoo source.
+The readers at the end (``number``, ``currency``, ``quote_unit`` ...) serve every Yahoo source.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ SOURCE = "yahoo"
 # Yahoo names a few listings' currency in its minor unit (pence, cents, agorot), but gives
 # their market cap in the major unit: GBp shows 2,645 a share and a market cap in pounds
 _MAJOR_UNIT = {"GBp": "GBP", "GBX": "GBP", "ZAc": "ZAR", "ILA": "ILS"}
+_MINOR_UNIT = 0.01  # a penny, a cent, an agora: each a hundredth of its major unit
 
 
 def fetch_figures(symbol: str, slug: str | None, today: date) -> ListingFigures:
@@ -80,10 +81,13 @@ def number(value: object) -> float | None:
     return None if math.isnan(value) else float(value)
 
 
-def price(value: object) -> float | None:
-    """Read a price from Yahoo: a positive amount, or none (its NaN for a day without one)."""
+def price(value: object, unit: float = 1.0) -> float | None:
+    """Read a price from Yahoo, a positive amount or none (its NaN for a day without one).
+
+    ``unit`` is the quote's own (``quote_unit``), so that a price in pence is stored in pounds.
+    """
     amount = number(value)
-    return amount if amount is not None and amount > 0 else None
+    return amount * unit if amount is not None and amount > 0 else None
 
 
 def currency(fields: object, key: str) -> str | None:
@@ -92,6 +96,18 @@ def currency(fields: object, key: str) -> str | None:
         return None
     ccy = cast("Mapping[str, object]", fields).get(key)
     return major_unit(ccy) if isinstance(ccy, str) else None
+
+
+def quote_unit(fields: object) -> float:
+    """Give what a quoted price is multiplied by to be in its currency's major unit.
+
+    ``fields`` is the mapping that names the quote's currency: 0.01 for a share quoted in
+    pence, 1 for nearly every other.
+    """
+    if not isinstance(fields, Mapping):
+        return 1.0
+    ccy = cast("Mapping[str, object]", fields).get("currency")
+    return _MINOR_UNIT if ccy in _MAJOR_UNIT else 1.0
 
 
 def major_unit(ccy: str) -> str:

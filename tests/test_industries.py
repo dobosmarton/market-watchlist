@@ -66,6 +66,12 @@ def test_an_older_store_gets_the_new_peer_columns(settings: Settings) -> None:
     assert {"rep_short_term_investments", "rep_one_off_gains"} <= {r["column_name"] for r in rows}
 
 
+def test_the_sector_is_optional_and_one_of_the_eleven(tmp_path: Path) -> None:
+    assert parse_industry(write_industry(tmp_path, "unplaced")).industry.sector is None
+    with pytest.raises(ProviderError, match="sector"):
+        parse_industry(write_industry(tmp_path, "misplaced", sector="widgets"))
+
+
 def test_the_example_file_loads() -> None:
     file = parse_industry(EXAMPLE)
     industry = file.industry
@@ -73,6 +79,7 @@ def test_the_example_file_loads() -> None:
     assert (industry.key, industry.metric, industry.region, industry.cyclical) == (
         "widgets-eu", "ev_ebitda", "Europe", False,
     )  # fmt: skip
+    assert industry.sector == "industrials"
     assert (industry.benchmark_industry, industry.benchmark_region) == ("Machinery", "Europe")
     assert (industry.long_term_level, industry.hype_level) == ("tailwind", "none")
     assert [m.slug for m in file.members] == ["euro-co"]
@@ -240,7 +247,7 @@ def test_the_peers_job_fetches_every_symbol_once_and_the_rates_it_needs(
         asked.append(currencies)
         return []
 
-    job = PeersJob(peer_symbols=lambda: ["BAD", "WID.DE", "ACME"], fetch=fetch, write=write,
+    job = PeersJob(symbols=lambda: ["BAD", "WID.DE", "ACME"], fetch=fetch, write=write,
                    fetch_rates=fetch_rates, write_rates=len)  # fmt: skip
 
     report = job.run(watchlist)

@@ -249,8 +249,8 @@ What feeds it:
   worth +1 at most, as high conversion only rules out a danger); free cash flow less
   share-based pay over revenue across three years scores 0 at 5% and a point for each 5%
   more (left out unless share-based pay is filed for each year). The part is their average,
-  and there is none without the return. A bank (an industry valued on P/E) is judged on its
-  return on equity alone.
+  and there is none without the return. A bank (an industry valued on P/E whose
+  `sector` is financials or not given) is judged on its return on equity alone.
 - **Strength** (the `strength` table): net debt over EBITDA scores 0 at 2 and a point for
   each turn less (+1 at most, net cash included, down to -2 from 4); operating profit over
   interest scores 0 at 4, a point against for each 1.5 less and +1 at most. Only the worse
@@ -268,7 +268,8 @@ What feeds it:
   multiple it is valued on (EV/EBITDA, P/E for banks, EV/Sales for loss-makers, price to
   net cash for early-stage companies that live on the cash they raised), five to eight
   listed peers by Yahoo symbol, and two readings kept apart: the long-term trend and the
-  hype cycle, each with dated, sourced evidence.
+  hype cycle, each with dated, sourced evidence. An optional `sector` places it in one of
+  the eleven broad market sectors, to show what the list covers; no score reads it.
 - **Price to net cash** is the market cap over cash and short-term investments less debt;
   below 1 a share trades below the cash its company holds. The company's own comes from its
   latest filed balance sheet, its peers' from Yahoo or their typed reports. It has no
@@ -286,7 +287,7 @@ What feeds it:
   all three figures, else the latest fiscal year; the runway is the cash and short-term
   investments of the newest filed balance sheet over a year's burn. Two years scores 0,
   each year less counts a point against (down to -2), each year more a point for, up to
-  +1: a long runway is no reason to buy. A bank (an industry valued on P/E) has no funding
+  +1: a long runway is no reason to buy. A bank has no funding
   part, since its operating cash flow is its trade.
 - **Dilution** (the `dilution` table): the weighted average basic shares of each fiscal
   year, on today's share basis so a split is not growth, against the year before and
@@ -367,6 +368,66 @@ Two more sources feed `signals` and the research round, never the decision score
   `series_moves` gives each series' last close and its change over 1, 3 and 12 months (21,
   63 and 252 closes), and `signals` adds a standing `industry` row, `series_move`, to every
   company of an industry whose series moved 15% or more in a month.
+
+### A list that renews itself
+
+The watchlist can keep itself up to date, slowly: promising companies join, and a company
+leaves when it lastingly fails to perform, when something drastic changes, or when a better
+candidate needs its place. This is a layer on top of the decision score: it reads the scores
+and never feeds them, so no company is ever scored against the others on your list.
+
+**Who may join.** `marts.candidate_screen` ranks the peers in your industry files, and the
+companies in `candidates/`, by their multiple against the industry's median and the
+industry's readings, the profitable ones first. A company must be cheap on its latest twelve
+months as well as on its annual report. It leaves out what is small, heavily indebted, neither
+profitable nor funded, in an industry with a headwind or at a hype peak, or in one with three
+companies on the list already. The first five without a fresh look are `shortlisted`. A look
+goes into `candidates/<slug>.yaml` (gitignored) with its sources and the entry the company
+would get, and a second opinion by someone who did not write it:
+
+```sh
+mkdir -p candidates && cp candidates.example/widget-ag.yaml candidates/<slug>.yaml
+cp selection.example.yaml selection.yaml
+```
+
+A company joins when its look says `promote`, the second opinion agrees, and there is a place.
+Past the `target` size it takes the place of the weakest company with a weakened or mixed
+view; with none, the list grows, up to `max`.
+
+**Companies your broker does not offer yet.** The list can also follow a few of these, so that
+the research and the score history are there on the day the broker adds one. They have places of
+their own, `outside` in `selection.yaml` (5 by default), on top of the list's size: they never
+take the place of a company you can buy, and get at most two of a round's five first looks. A
+buy verdict for one reads "buy once your broker offers it". Whether it is offered is checked per
+company (`buyable` in the candidate file, then in the watchlist entry); until then the screen
+guesses from its exchange (`mics`). `wl buyable <slug>` says that the broker offers it now: from
+then on it counts as one of the list, which may stand above its size for a while. `--no` says
+the opposite.
+
+**Who leaves** (`marts.watchlist_standing`), never a company you hold or pinned:
+
+| Rule | When |
+|---|---|
+| `drastic_change` | the review that set its view marks an `exit` (see `research.example/acme.yaml`) and a second opinion agrees |
+| `does_not_perform` | its view has been weakened for 180 days, through two results reports, with no check passed |
+| `industry` | its industry has faced a strong headwind for 180 days and its own view is not strengthened |
+| `displaced` | a better candidate takes its place, after at least 180 days on the list |
+
+A low score alone never costs a company its place: a good business at a high price is what a
+watchlist waits for. At most two companies join and two leave in one round, and four join in a
+month.
+
+`wl select` shows what would change and why (`marts.selection`). `wl select --apply` does it,
+and only when `selection.yaml` says `enabled: true`; the file also holds the list's size, the
+companies that never leave (`pinned`), those never proposed (`blocked`) and the exchanges.
+
+**Retired is not deleted.** A company that leaves moves to the `retired:` section of
+`watchlist.yaml` with the day and the reason. It drops out of every view of today but keeps its
+score log, research notes and month-end closes, so the track record still counts it.
+Only the backtests forget it: they try today's companies on the past, so their bias towards
+companies that did well grows with each weak one that leaves.
+`wl retire <slug> --reason "..."` and `wl reinstate <slug>` do the same by hand; every change is
+kept in `selection_log`.
 
 ### Track record
 
@@ -454,6 +515,8 @@ like "which companies have net cash and trade below 10× EV/EBITDA?".
 | `add_company` | adds an entry, fetches its data and publishes it (see below) |
 | `update_company` | replaces an entry, for example to add an LEI or switch the price source |
 | `remove_company` | removes an entry and its stored prices and financials |
+| `candidates` | what the selection would change, the screen behind it, and how firmly each company holds its place; changes nothing |
+| `retire_company`, `reinstate_company` | take a company off the list but keep its record, or bring it back |
 
 **The list is live.** Ask "add NVIDIA to my watchlist" and Claude looks up the identifiers,
 then calls `add_company`. That writes the entry into `watchlist.yaml` after the last company in
@@ -601,22 +664,24 @@ just export                 # exports/valuation.json, exports/financials.json
 `duckdb data/watchlist.duckdb` and `SELECT * FROM valuation`.
 
 To refresh every day on a Mac, `just schedule` installs two launchd jobs that run from this
-checkout: `wl refresh` at 07:00 local time, after New York's close and before Europe opens,
-and the late pass, `wl refresh prices --stale`, at 13:00 (`just schedule 6 12` picks other
-hours). Yahoo posts some European venues' daily bars hours after the others, so the morning
-run can miss the last close of a few companies. The late pass fetches prices again only for
-the companies whose newest close is older than the last weekday, then rebuilds the marts; with
-every close in it prints `every close is in` and rebuilds nothing. A public holiday makes a
-company look stale, and the pass then fetches nothing new. The jobs log to
+checkout: `wl refresh` at 13:00 local time, when the Mac is likely awake, and the late pass,
+`wl refresh prices --stale`, at 16:00 (`just schedule 7 13` picks other hours). The price
+sources leave out a day that is still trading, so a run during market hours stores the last
+finished day. The store is busy while the refresh runs, for an hour or more. Yahoo posts some
+European venues' daily bars hours after the others, so the refresh can miss the last close of
+a few companies, above all when it runs in the morning. The late pass fetches prices again
+only for the companies whose newest close is older than the last weekday, then rebuilds the
+marts; with every close in it prints `every close is in` and rebuilds nothing. A public holiday
+makes a company look stale, and the pass then fetches nothing new. The jobs log to
 `~/Library/Logs/watchlist-data/refresh.log` and `refresh-late.log`; each run ends with a line
 `refresh finished <UTC time>: <n> jobs, <n> failed`, so a run that stalled has none.
 `just unschedule` removes both jobs. The track record measures each company's last logged
 score of a month, and a month without a refresh cannot be logged afterwards.
 
 Both jobs run under `caffeinate -i`, which keeps the Mac from idle-sleeping while one runs.
-A Mac asleep at the hour runs the job when it wakes. To wake it for the morning refresh,
+A Mac asleep at the hour runs the job when it wakes. To wake it for the refresh,
 `just schedule` prints a line for you to run once, as it needs your password:
-`sudo pmset repeat wakeorpoweron MTWRFSU 06:55:00` (five minutes before the hour);
+`sudo pmset repeat wakeorpoweron MTWRFSU 12:55:00` (five minutes before the hour);
 `pmset -g sched` shows it.
 
 `wl status` says how fresh the store is: each raw table's newest fetch (UTC) and the newest
@@ -630,7 +695,7 @@ on a Mac and on a VPS.
 
 | Command | What it does |
 |---|---|
-| `wl refresh [all\|fx\|prices\|financials\|statements\|filings\|insiders\|calendar\|research\|trades\|history\|industries\|peers\|benchmarks]` | fetch data (`statements` Yahoo's quarterly income statements for companies without 10-Qs, `research`, `trades` and `industries` reload your files, `history` ten years of monthly closes (also of the peers and the benchmark index), `peers` Yahoo's figures for the peers, `benchmarks` the aggregated industry averages), then rebuild the marts |
+| `wl refresh [all\|fx\|prices\|financials\|statements\|filings\|insiders\|calendar\|research\|trades\|history\|industries\|candidates\|peers\|benchmarks]` | fetch data (`statements` Yahoo's quarterly income statements for companies without 10-Qs, `research`, `trades`, `industries` and `candidates` (with `selection.yaml`) reload your files, `history` ten years of monthly closes (also of the peers and the benchmark index), `peers` Yahoo's figures for the peers, `benchmarks` the aggregated industry averages), then rebuild the marts |
 | `wl export` | write the dashboard JSON files |
 | `wl mcp` | serve the data to Claude over MCP (stdio) |
 | `wl gaps` | concepts missing from each company's latest fiscal year, and years out of date |
@@ -638,6 +703,8 @@ on a Mac and on a VPS.
 | `wl resolve-ids` | look up missing LEIs on GLEIF for ESEF companies |
 | `wl unmapped <slug>` | the company's most frequent tags that `concepts.py` does not map yet |
 | `wl refresh prices --stale` | the late pass: prices again for the companies without the last weekday's close; nothing rebuilt when every close is in |
+| `wl select [--apply]` | what would join or leave the watchlist, and why; `--apply` does it when `selection.yaml` allows it |
+| `wl retire <slug> --reason "..."`, `wl reinstate <slug>` | take a company off the list but keep its record, or bring it back |
 | `wl status` | each raw table's newest fetch, and the newest close with how many companies have it |
 
 ## Configuration
@@ -657,6 +724,8 @@ Settings come from environment variables or `.env`, all prefixed `WL_`:
 | `WL_PRICE_HISTORY_DAYS` | `400` | days of price and FX history fetched on each refresh |
 | `WL_VALUATION_HISTORY_YEARS` | `10` | years of monthly closes and FX rates behind the multiples' own history |
 | `WL_INDUSTRIES_DIR` | `industries` | industry files, one `<key>.yaml` per narrow industry |
+| `WL_CANDIDATES_DIR` | `candidates` | candidate files, one `<slug>.yaml` per company looked at |
+| `WL_SELECTION_PATH` | `selection.yaml` | your controls over the list that renews itself; without it nothing changes |
 | `WL_BENCHMARK_REFRESH_DAYS` | `30` | a region's aggregated industry averages are fetched again after this many days |
 | `WL_BENCHMARK_MAX_AGE_DAYS` | `400` | a region whose newest averages are older than this after a fetch is reported as failed (the new year's file did not come); its averages are kept |
 | `WL_BENCHMARK_INDEX` | `IWDA.AS` | the Yahoo symbol of the index fund (in EUR, dividends reinvested) the track record compares verdicts with |
@@ -684,6 +753,7 @@ Settings come from environment variables or `.env`, all prefixed `WL_`:
 | Industry averages | Aswath Damodaran, NYU Stern: regional industry tables (`benchmarks` extra) | about 95 industries in 8 regions, yearly | none; credit requested |
 | Industries | `industries/<key>.yaml`, written by you | the industries you define | none |
 | Research notes | `research/<slug>.yaml`, written by you | any company you keep notes on | none |
+| Candidates | `candidates/<slug>.yaml` and `selection.yaml`, written by you or by a research round | any company that could join the list | none |
 | Trades | `trades.yaml`, written by you or by Claude's `add_trade` and `add_trades` | companies on the watchlist | none |
 | Euronext prices | live.euronext.com price history download | Amsterdam, Brussels, Dublin, Lisbon, Milan, Oslo, Paris (needs the ISIN) | none |
 | Manual financials | `financials/<slug>.yaml`, typed in from the annual report (and, optionally, interim periods) | any company, alone or for years and interim periods its filings lack | none |
@@ -701,6 +771,8 @@ financials.example/     a hand-entered financials file; copies go in financials/
 research.example/       a research notes file; copies go in research/ (gitignored)
 trades.example.yaml     example trades; copy to trades.yaml (gitignored) and list your own
 industries.example/     an industry file; copies go in industries/ (gitignored)
+candidates.example/     a candidate file; copies go in candidates/ (gitignored)
+selection.example.yaml  the controls of the selection; copy to selection.yaml (gitignored)
 launchd/refresh.plist   the launchd job `just schedule` fills in twice on macOS: refresh, late pass
 src/wl/
   config.py             typed watchlist model (Pydantic)
@@ -717,6 +789,7 @@ src/wl/
   export.py             dashboard JSON
   mcp_server.py         MCP tools: read the marts, look up and change the list, refresh
   live.py               list changes that fetch, publish, and roll back on failure
+  selection.py          reads the selection's plan from the marts and carries it out
   watchlist_file.py     edits watchlist.yaml in place, keeping its comments and layout
   cli.py                `wl` command
   ui/                   the built chart views (gitignored; `just ui` writes them)

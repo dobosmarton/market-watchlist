@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     research_dir: Path = Path("research")  # our notes per company (research/<slug>.yaml)
     trades_path: Path = Path("trades.yaml")  # our own share trades (see trades.example.yaml)
     industries_dir: Path = Path("industries")  # industry files (industries/<key>.yaml)
+    candidates_dir: Path = Path("candidates")  # companies looked at for a place on the list
+    selection_path: Path = Path("selection.yaml")  # the owner's controls over the selection
     storage: Literal["duckdb", "ducklake"] = "duckdb"
 
     sec_user_agent: str = Field(

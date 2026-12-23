@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 from wl.models import MarketClose, MonthlyClose, PriceHistory, SeriesClose, Split
 from wl.sources.base import MissingIdentifierError, ProviderError
-from wl.sources.yahoo_figures import currency, number, price
+from wl.sources.yahoo_figures import currency, price, quote_unit
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -183,7 +183,7 @@ def _fetch_daily(symbol: str, window: DateRange) -> Daily:
         msg = f"Yahoo price history for {symbol}: {exc}"
         raise ProviderError(msg) from exc
 
-    days = _trading_days(frame)
+    days = _trading_days(frame, quote_unit(metadata))
     if not days:  # writing nothing would replace the history stored before
         msg = f"Yahoo gives no prices for {symbol} (wrong symbol, or a failed request: try again)"
         raise ProviderError(msg)
@@ -192,10 +192,10 @@ def _fetch_daily(symbol: str, window: DateRange) -> Daily:
     return Daily(days=days, splits=ratios, ccy=currency(metadata, "currency"))
 
 
-def _trading_days(frame: Any) -> list[TradingDay]:  # noqa: ANN401  (a pandas frame)
+def _trading_days(frame: Any, unit: float) -> list[TradingDay]:  # noqa: ANN401  (a pandas frame)
     """Read the frame's rows as trading days; a day without a close (NaN from Yahoo) is none."""
     rows = (
-        (stamp.date(), price(row.get("Close")), number(row.get("Adj Close")))
+        (stamp.date(), price(row.get("Close"), unit), price(row.get("Adj Close"), unit))
         for stamp, row in frame.iterrows()
     )
     return [

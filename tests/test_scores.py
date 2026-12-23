@@ -784,6 +784,17 @@ def test_a_banks_strength_leaves_its_debt_out(loaded: Store, tmp_path: Path) -> 
     assert "strength" not in parts(loaded)
 
 
+def test_an_industry_outside_financials_valued_on_pe_holds_no_banks(
+    loaded: Store, tmp_path: Path
+) -> None:
+    # leases may distort its EV/EBITDA, but it borrows like any other company
+    loaded.replace_facts("acme", [*acme_facts(), *year_ends("StockholdersEquity", [1e9])])
+    with_industry(loaded, tmp_path, metric="pe", sector="industrials")
+
+    assert reasons(loaded)["quality"].startswith("Quality: return on capital of ")
+    assert parts(loaded)["strength"] == pytest.approx(ACME_STRENGTH, abs=1e-3)
+
+
 def test_net_debt_of_twice_ebitda_is_neutral_and_each_turn_less_a_point_for(loaded: Store) -> None:
     assert parts(loaded)["strength"] == pytest.approx(ACME_STRENGTH, abs=1e-3)
 
@@ -996,6 +1007,17 @@ def test_missing_parts_share_out_their_weight(loaded: Store, tmp_path: Path) -> 
     assert row["coverage_pct"] == pytest.approx(55.0)
     assert (row["verdict"], row["action"]) == ("buy", "consider buying")
     assert str(row["reasons"]).startswith("Our view is strengthened")  # the part that moves it most
+
+
+def test_a_buy_the_broker_does_not_offer_waits_for_it(
+    loaded: Store, tmp_path: Path, watchlist: Watchlist
+) -> None:
+    with_notes(loaded, "strengthened")
+    with_industry(loaded, tmp_path)
+    with_peers(loaded, 20.0, 24.444, 30.0)
+    loaded.sync_companies([c.model_copy(update={"buyable": False}) for c in watchlist.companies])
+    row = verdict(loaded)
+    assert (row["verdict"], row["action"]) == ("buy", "buy once your broker offers it")
 
 
 def test_a_weakened_thesis_never_scores_buy(loaded: Store, tmp_path: Path) -> None:

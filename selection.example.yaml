@@ -1,0 +1,12 @@
+# The owner's controls over the automatic watchlist. Copy to selection.yaml (gitignored):
+#   cp selection.example.yaml selection.yaml
+# `wl select` shows what would join and leave; `wl select --apply` does it, only when enabled.
+enabled: false     # false: the selection is worked out and shown, never carried out
+target: 37         # the size the list keeps to: past it, a new company takes a weaker one's place
+outside: 5         # places on top of these for companies your broker does not offer yet
+min: 34            # no company retires below this
+max: 40            # no company joins above this
+pinned: []         # slugs that never retire (a company you hold never does either)
+blocked: []        # Yahoo symbols that are never proposed
+mics: []           # exchanges your broker covers; empty: those of today's list. A guess only,
+                   # until a candidate file says `buyable`

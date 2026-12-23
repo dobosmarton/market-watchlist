@@ -31,6 +31,7 @@ from wl.models import (
     Check,
     CheckStatus,
     EventKind,
+    ExitKind,
     ResearchNote,
     Review,
     ReviewGround,
@@ -61,6 +62,17 @@ class _Grounds(_Strict):
     event: str | None = Field(default=None, min_length=1)  # a named event no check foresaw
 
 
+class _SecondOpinion(_Strict):
+    agrees: bool
+    note: str = Field(min_length=1)
+
+
+class _Exit(_Strict):
+    kind: ExitKind
+    note: str = Field(min_length=1)
+    second: _SecondOpinion | None = None  # of an agent that argued for keeping the company
+
+
 class _Review(_Strict):
     date: date
     change: ThesisChange
@@ -68,6 +80,7 @@ class _Review(_Strict):
     note: str = Field(min_length=1)
     source_url: str | None = None
     grounds: _Grounds | None = None
+    exit: _Exit | None = None  # the company should leave the watchlist
 
     @model_validator(mode="after")
     def _grounds_only_when_the_view_moves(self) -> Self:
@@ -200,6 +213,9 @@ class _File(_Strict):
         checks = {check.id: check for check in self.checks}
         previous: date | None = None
         for review in self.reviews:
+            if review.exit is not None and not _grounds_an_exit(review, checks):
+                msg = f"review {review.date}: an exit rests on an event or a failed check"
+                raise ValueError(msg)
             for check_id in review.grounds.checks if review.grounds else ():
                 problem = _why_not_grounds(review, check_id, checks.get(check_id), previous)
                 if problem is not None:
@@ -211,6 +227,13 @@ class _File(_Strict):
 
 def _oldest_first_one_a_day(days: list[date]) -> bool:
     return all(earlier < later for earlier, later in pairwise(days))
+
+
+def _grounds_an_exit(review: _Review, checks: dict[str, _Check]) -> bool:
+    if review.grounds is None:
+        return False
+    failed = (i for i in review.grounds.checks if i in checks and checks[i].status == "failed")
+    return review.grounds.event is not None or any(failed)
 
 
 def _why_not_grounds(
@@ -276,7 +299,15 @@ def _as_fields(data: object) -> dict[str, object] | None:
 
 def _review(slug: str, review: _Review) -> Review:
     event = review.grounds.event if review.grounds else None
-    return Review(slug=slug, grounds_event=event, **review.model_dump(exclude={"grounds"}))
+    leaving = review.exit
+    second = leaving.second if leaving else None
+    return Review(
+        slug=slug, grounds_event=event,
+        exit_kind=leaving.kind if leaving else None,
+        exit_note=leaving.note if leaving else None,
+        exit_agreed=second.agrees if second else None,
+        **review.model_dump(exclude={"grounds", "exit"}),
+    )  # fmt: skip
 
 
 def _event(slug: str, event: _Event) -> CalendarEvent:

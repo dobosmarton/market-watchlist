@@ -4,8 +4,8 @@
 - Before finishing any change, run `just check` (ruff format, ruff check, basedpyright strict,
   ty, pytest with coverage ≥ 85%). All must pass; ty is informational. pytest runs on one
   worker per core; pass `-n 0` to run a few tests in one process.
-- Don't edit models while the scheduled jobs run: the 07:00 refresh until about 08:30, and the
-  13:00 late pass (`wl refresh prices --stale`, `launchd/refresh.plist`) for a few minutes.
+- Don't edit models while the scheduled jobs run: the 13:00 refresh until about 14:30, and the
+  16:00 late pass (`wl refresh prices --stale`, `launchd/refresh.plist`) for a few minutes.
 - Tests never touch the network: mock HTTP with respx and keep payloads in `tests/fixtures/`.
 - Sources return typed records from `wl.models`; storage and SQL never see raw API payloads.
 - Monetary values stay in the company's reporting currency in `raw_facts` and `fin_annual`
@@ -135,5 +135,20 @@
   `Job.SERIES` keeps their daily closes in `raw_series_closes`, never in `raw_market_closes`
   (month-ends that feed the track record). `marts.series_moves` and the `series_move` signal
   read them; the decision score never does.
-- Do not commit `.env`, `data/`, `exports/`, `financials/`, `research/`, `industries/` or
-  `trades.yaml`.
+- Selection (`marts.candidate_screen`, `watchlist_standing`, `selection`; `wl.selection`) sits
+  above the decision score: it reads scores, reviews and checks, and no score part ever reads
+  it. Its thresholds live in those models' `limits` CTEs, each in one of them only; its size
+  limits, `pinned`, `blocked` and `enabled` are the owner's `selection.yaml`. A held company never leaves by it, and a low score alone is never a rule.
+  Only `wl select --apply` carries a plan out, through `wl.live`, adds before retirements.
+- `buyable: false` in a watchlist entry marks a company the owner's broker does not offer yet.
+  It changes no score and no verdict, only the action's words; the selection gives such
+  companies places of their own (`outside`), which never count towards the size or displace.
+  Only `live.set_buyable` changes it, and the code names no broker.
+- Retiring (`live.retire_company`) is not removing: the company moves to `retired:` in
+  `watchlist.yaml` and out of `companies`, so every mart of today drops it, while its score
+  log, notes, month-end closes and industry membership stay for the track record (not for
+  the backtests, which only try today's companies). Jobs skip
+  it unless `CompanyJob.with_retired`. Every change to the list is a row of `selection_log`;
+  the owner's own have the rule `owner`, which the round's limits never count.
+- Do not commit `.env`, `data/`, `exports/`, `financials/`, `research/`, `industries/`,
+  `candidates/`, `selection.yaml` or `trades.yaml`.

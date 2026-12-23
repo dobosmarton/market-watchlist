@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import shutil
+from datetime import date
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -190,3 +191,69 @@ def test_a_file_without_entries_is_refused(tmp_path: Path) -> None:
     empty.write_text("companies: []\n")
     with pytest.raises(WatchlistEditError, match="add the first one by hand"):
         watchlist_file.add(empty, company())
+
+
+# ---------------------------------------------------------------------- retired companies
+RETIRED_ON = date(2026, 12, 1)
+WHY = "Taken over: the offer closed"
+
+
+def test_a_retired_company_moves_to_the_section_at_the_end(path: Path) -> None:
+    before = load_watchlist(path)
+    watchlist_file.retire(path, "msft", RETIRED_ON, WHY)
+    after = load_watchlist(path)
+    assert slugs(after) == [slug for slug in slugs(before) if slug != "msft"]
+    (retired,) = after.retired
+    assert (retired.retired_on, retired.reason) == (RETIRED_ON, WHY)
+    assert retired.reinstated() == before.get("msft")
+    assert path.read_text().index("\nretired:") > path.read_text().index("slug: novo-b")
+
+
+def test_reinstating_the_only_retired_company_drops_the_section(path: Path) -> None:
+    before = load_watchlist(path)
+    watchlist_file.retire(path, "msft", RETIRED_ON, WHY)
+    watchlist_file.reinstate(path, "msft")
+    after = load_watchlist(path)
+    assert after.retired == ()
+    assert "retired:" not in path.read_text()
+    assert sorted(slugs(after)) == sorted(slugs(before))
+
+
+def test_one_of_two_retired_companies_comes_back(path: Path) -> None:
+    watchlist_file.retire(path, "msft", RETIRED_ON, WHY)
+    watchlist_file.retire(path, "asml", RETIRED_ON, WHY)
+    watchlist_file.reinstate(path, "msft")
+    after = load_watchlist(path)
+    assert [c.slug for c in after.retired] == ["asml"]
+    assert "msft" in slugs(after)
+
+
+def test_other_edits_leave_the_retired_companies_alone(path: Path) -> None:
+    watchlist_file.retire(path, "msft", RETIRED_ON, WHY)
+    watchlist_file.add(path, company(group="A new group"))
+    watchlist_file.replace(path, company(group="Technology"))
+    watchlist_file.remove(path, "asml")
+    after = load_watchlist(path)
+    assert [c.slug for c in after.retired] == ["msft"]
+    assert "nvda" in slugs(after)
+
+
+def test_removing_a_retired_company_deletes_its_entry(path: Path) -> None:
+    before = slugs(load_watchlist(path))
+    watchlist_file.retire(path, "msft", RETIRED_ON, WHY)
+    watchlist_file.remove(path, "msft")
+    after = load_watchlist(path)
+    assert after.retired == ()
+    assert slugs(after) == [slug for slug in before if slug != "msft"]
+
+
+def test_a_retired_company_cannot_be_added_again(path: Path) -> None:
+    entry = load_watchlist(path).get("msft")
+    watchlist_file.retire(path, "msft", RETIRED_ON, WHY)
+    with pytest.raises(WatchlistEditError, match="duplicate slugs"):
+        watchlist_file.add(path, entry)
+
+
+def test_only_a_retired_company_can_be_reinstated(path: Path) -> None:
+    with pytest.raises(WatchlistEditError, match="not among the retired"):
+        watchlist_file.reinstate(path, "msft")

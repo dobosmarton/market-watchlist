@@ -22,8 +22,9 @@ if TYPE_CHECKING:
 
     from pydantic import BaseModel
 
-    from wl.config import Company
+    from wl.config import Company, Watchlist
     from wl.models import (
+        Bench,
         CalendarEvent,
         Consensus,
         Fact,
@@ -33,6 +34,7 @@ if TYPE_CHECKING:
         IndustryFile,
         InsiderTrade,
         Ledger,
+        ListChange,
         ListingFigures,
         MarketClose,
         PriceBar,
@@ -120,6 +122,9 @@ CREATE TABLE IF NOT EXISTS raw_checks (
 );
 -- the grounds came later: a store made before gets their columns here
 ALTER TABLE raw_reviews ADD COLUMN IF NOT EXISTS grounds_event VARCHAR;
+ALTER TABLE raw_reviews ADD COLUMN IF NOT EXISTS exit_kind VARCHAR;
+ALTER TABLE raw_reviews ADD COLUMN IF NOT EXISTS exit_note VARCHAR;
+ALTER TABLE raw_reviews ADD COLUMN IF NOT EXISTS exit_agreed BOOLEAN;
 ALTER TABLE raw_checks ADD COLUMN IF NOT EXISTS added DATE;
 CREATE TABLE IF NOT EXISTS raw_review_grounds (
     slug VARCHAR NOT NULL, date DATE NOT NULL, check_id VARCHAR NOT NULL,
@@ -147,6 +152,7 @@ CREATE TABLE IF NOT EXISTS raw_industries (
     hype_level VARCHAR, hype_summary VARCHAR, hype_reviewed DATE,
     fetched_at TIMESTAMP NOT NULL
 );
+ALTER TABLE raw_industries ADD COLUMN IF NOT EXISTS sector VARCHAR;
 CREATE TABLE IF NOT EXISTS raw_industry_members (
     industry VARCHAR NOT NULL, slug VARCHAR PRIMARY KEY, fetched_at TIMESTAMP NOT NULL
 );
@@ -248,6 +254,40 @@ CREATE TABLE IF NOT EXISTS companies (
 );
 -- the watchlist's strategy override came later; a store made before gets the column here
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS strategy VARCHAR;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS yahoo VARCHAR;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS buyable BOOLEAN DEFAULT TRUE;
+CREATE TABLE IF NOT EXISTS raw_candidates (
+    key VARCHAR PRIMARY KEY, symbol VARCHAR NOT NULL, name VARCHAR NOT NULL,
+    industry VARCHAR NOT NULL, found_by VARCHAR NOT NULL, has_entry BOOLEAN NOT NULL,
+    fetched_at TIMESTAMP NOT NULL
+);
+ALTER TABLE raw_candidates ADD COLUMN IF NOT EXISTS buyable BOOLEAN;
+CREATE TABLE IF NOT EXISTS raw_candidate_looks (
+    key VARCHAR NOT NULL, date DATE NOT NULL, verdict VARCHAR NOT NULL,
+    case_for VARCHAR NOT NULL, risks VARCHAR NOT NULL, next_results DATE,
+    sources INTEGER NOT NULL, second_date DATE, second_agrees BOOLEAN, second_note VARCHAR,
+    fetched_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (key, date)
+);
+CREATE TABLE IF NOT EXISTS raw_selection (
+    enabled BOOLEAN NOT NULL, target INTEGER NOT NULL, min INTEGER NOT NULL,
+    max INTEGER NOT NULL, fetched_at TIMESTAMP NOT NULL
+);
+ALTER TABLE raw_selection ADD COLUMN IF NOT EXISTS outside INTEGER DEFAULT 0;
+CREATE TABLE IF NOT EXISTS raw_selection_names (
+    kind VARCHAR NOT NULL, value VARCHAR NOT NULL, fetched_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (kind, value)
+);
+-- every company that joined or left, and why: history, never rewritten
+CREATE TABLE IF NOT EXISTS selection_log (
+    date DATE NOT NULL, slug VARCHAR NOT NULL, name VARCHAR NOT NULL, change VARCHAR NOT NULL,
+    rule VARCHAR NOT NULL, reason VARCHAR NOT NULL, logged_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (date, slug, change)
+);
+CREATE TABLE IF NOT EXISTS retired_companies (
+    slug VARCHAR PRIMARY KEY, name VARCHAR NOT NULL, grp VARCHAR NOT NULL,
+    yahoo VARCHAR NOT NULL, retired_on DATE NOT NULL, reason VARCHAR NOT NULL
+);
 """
 
 
@@ -258,6 +298,12 @@ _RESEARCH_TABLES = (
 _HISTORY_TABLES = ("raw_prices_monthly", "raw_splits")
 # the scores' history: kept when a company leaves, so a dropped Buy stays in the track record
 _LOG_TABLES = ("score_log", "score_part_log")
+# what a retired company keeps, so the track record still counts it: its month-end closes, its
+# research, the industry whose peers it is measured against, and the owner's trades
+_RECORD_TABLES = (*_HISTORY_TABLES, *_RESEARCH_TABLES, "raw_industry_members", "raw_trades")
+_BENCH_TABLES = (
+    "raw_candidates", "raw_candidate_looks", "raw_selection", "raw_selection_names",
+)  # fmt: skip
 _INDUSTRY_TABLES = (
     "raw_industries", "raw_industry_members", "raw_peers", "raw_industry_evidence",
     "raw_industry_series",
@@ -323,11 +369,27 @@ class Store:
         self._con.close()
 
     # ------------------------------------------------------------------ writes
+    def sync_watchlist(self, watchlist: Watchlist) -> None:
+        """Bring the companies on the list, and the retired ones, in line with the file."""
+        self.sync_companies(watchlist.companies)
+        rows = [
+            (c.slug, c.name, c.group, c.listing.yahoo, c.retired_on, c.reason)
+            for c in watchlist.retired
+        ]
+        with self._transaction():
+            self._con.execute("DELETE FROM retired_companies")
+            if rows:  # DuckDB 1.x rejects executemany with no rows
+                self._con.executemany(
+                    "INSERT INTO retired_companies (slug, name, grp, yahoo, retired_on, reason) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    rows,
+                )
+
     def sync_companies(self, companies: Iterable[Company]) -> None:
         rows = [
             (
                 c.slug, c.name, c.group, c.listing.ccy, c.reporting_ccy, c.fiscal_year_end_month,
-                c.strategy,
+                c.strategy, c.listing.yahoo, c.buyable,
             )
             for c in companies
         ]  # fmt: skip
@@ -336,7 +398,8 @@ class Store:
             if rows:  # DuckDB 1.x rejects executemany with no rows
                 self._con.executemany(
                     "INSERT INTO companies (slug, name, grp, quote_ccy, reporting_ccy, "
-                    "fiscal_year_end_month, strategy) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "fiscal_year_end_month, strategy, yahoo, buyable) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     rows,
                 )
 
@@ -454,7 +517,8 @@ class Store:
     def log_scores(self) -> int:
         """Record the current scores and their parts, dated by the scores' price date.
 
-        Logging again on the same day replaces that day; earlier days are never touched.
+        Logging again on the same day replaces that day, except for a company retired since;
+        earlier days are never touched.
         """
         (latest,) = self.query("SELECT max(as_of) AS as_of FROM marts.scores")
         as_of = latest["as_of"]
@@ -464,7 +528,11 @@ class Store:
         logged_at = datetime.now(UTC).replace(tzinfo=None)
         with self._transaction():
             for table in _LOG_TABLES:
-                self._con.execute(f"DELETE FROM {table} WHERE as_of = ?", [as_of])  # noqa: S608
+                self._con.execute(
+                    f"DELETE FROM {table} WHERE as_of = ? "  # noqa: S608
+                    "AND slug NOT IN (SELECT slug FROM retired_companies)",
+                    [as_of],
+                )
 
             self._con.execute(
                 """
@@ -502,6 +570,20 @@ class Store:
                 written += self._write("INSERT INTO raw_industry_series", file.series)
             return written
 
+    def replace_bench(self, bench: Bench) -> int:
+        """Replace the candidates, their looks and the owner's controls by the files'."""
+        with self._transaction():
+            for table in _BENCH_TABLES:
+                self._con.execute(f"DELETE FROM {table}")  # noqa: S608
+            self._write("INSERT INTO raw_selection", [bench.limits])
+            self._write("INSERT INTO raw_selection_names", bench.names)
+            written = self._write("INSERT INTO raw_candidates", bench.candidates)
+            return written + self._write("INSERT INTO raw_candidate_looks", bench.looks)
+
+    def log_change(self, change: ListChange) -> int:
+        """Record that a company joined or left the list, and why."""
+        return self._write("INSERT OR REPLACE INTO selection_log", [change], at="logged_at")
+
     def upsert_listing_figures(self, figures: Sequence[ListingFigures]) -> int:
         return self._write("INSERT OR REPLACE INTO raw_listing_figures", figures)
 
@@ -514,6 +596,14 @@ class Store:
     def peer_symbols(self) -> list[str]:
         """Yahoo symbols of the peers that take part in a comparison."""
         rows = self.query("SELECT DISTINCT symbol FROM raw_peers WHERE excluded IS NULL ORDER BY 1")
+        return [str(row["symbol"]) for row in rows]
+
+    def figure_symbols(self) -> list[str]:
+        """Yahoo symbols whose market cap and amounts we follow: the peers and the candidates."""
+        rows = self.query(
+            "SELECT symbol FROM raw_peers WHERE excluded IS NULL "
+            "UNION SELECT symbol FROM raw_candidates ORDER BY 1"
+        )
         return [str(row["symbol"]) for row in rows]
 
     def benchmark_regions(self) -> dict[str, date | None]:
@@ -558,20 +648,29 @@ class Store:
             self._con.execute("DELETE FROM raw_series_closes WHERE symbol = ?", [symbol])
             return self._write("INSERT INTO raw_series_closes", closes)
 
+    def retire_company(self, slug: str) -> None:
+        """Drop what a company needs only while on the list; its record stays."""
+        with self._transaction():
+            for table in _COMPANY_TABLES:
+                if table not in _RECORD_TABLES:
+                    self._con.execute(f"DELETE FROM {table} WHERE slug = ?", [slug])  # noqa: S608
+
     def delete_company(self, slug: str) -> None:
         """Drop a company's data (it left the watchlist, or its add was undone)."""
         with self._transaction():
             for table in _COMPANY_TABLES:
                 self._con.execute(f"DELETE FROM {table} WHERE slug = ?", [slug])  # noqa: S608
 
-    def _write(self, insert_into: str, records: Sequence[BaseModel]) -> int:
-        """Insert records into a raw table whose columns are the record fields + fetched_at."""
+    def _write(
+        self, insert_into: str, records: Sequence[BaseModel], *, at: str = "fetched_at"
+    ) -> int:
+        """Insert records into a table whose columns are the record fields + the time (`at`)."""
         if not records:
             return 0
-        columns = [*type(records[0]).model_fields, "fetched_at"]
+        columns = [*type(records[0]).model_fields, at]
         placeholders = ", ".join("?" for _ in columns)
-        fetched_at = datetime.now(UTC).replace(tzinfo=None)
-        rows = [(*record.model_dump().values(), fetched_at) for record in records]
+        now = datetime.now(UTC).replace(tzinfo=None)
+        rows = [(*record.model_dump().values(), now) for record in records]
         sql = f"{insert_into} ({', '.join(columns)}) VALUES ({placeholders})"
         self._con.executemany(sql, rows)
         return len(rows)

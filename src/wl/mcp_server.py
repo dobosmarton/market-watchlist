@@ -8,7 +8,7 @@ file free for ``wl refresh`` in another process. Watchlist changes go through ``
 from __future__ import annotations
 
 import threading
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime  # date: a tool argument, needed at runtime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -26,6 +26,7 @@ from wl.export import clean, valuation_rows
 from wl.http import make_client
 from wl.pipeline import Job, run_refresh
 from wl.reconcile import BrokerHolding, BrokerRecords, BrokerTrade, Instrument, compare
+from wl.selection import read_plan
 from wl.sources import gleif, sec
 from wl.sources.trades import NewTrade  # noqa: TC001  (the add_trade tool's argument)
 from wl.store import Store
@@ -97,8 +98,8 @@ TABLES = {
     "is the watchlist's override (set_in_watchlist) or the screen, and the score's ruleset; "
     "bet: 'small bet' for an emerging or pre-revenue company, else 'position'; "
     "settled: a profit in each of its last three fiscal years; bank: its industry is valued "
-    "on P/E, so its debt and cash flows are left alone; with the figures behind it and "
-    "funding's burns_cash",
+    "on P/E and is in financials, so its debt and cash flows are left alone; "
+    "with the figures behind it and funding's burns_cash",
     "funding": "one row per company: burns_cash (an operating loss and cash going out of "
     "operations over the same period, filed figures only), cash_burn (capex less operating "
     "cash flow) over the trailing twelve months where filed interim figures give every flow, "
@@ -173,7 +174,26 @@ TABLES = {
     "own_valuation": "one row per company and metric: today's multiple (current), its "
     "percentile in the company's own monthly history (10 = cheaper than in nine months of "
     "ten), the history's low, median and high (10th, 50th, 90th percentile) and months covered",
-    "raw_industries": "one row per narrow industry (industries/<key>.yaml): region, "
+    "candidate_screen": "one row per company that could join the watchlist (its industries' "
+    "peers and the candidate files): its multiple against the industry's median "
+    "(relative_pct, %), market_cap_eur, profitable, net_cash, leverage (net debt over EBITDA), "
+    "the industry's readings, the latest look (looked, look_verdict, look_stands), problem (why "
+    "it is no candidate now), industry_room (places left in its industry), rank and shortlisted "
+    "(next for a first look); buyable (the owner's broker offers it; a guess from its market "
+    "unless buyable_checked). Not in the score",
+    "watchlist_standing": "one row per company: since and days_on_list, view, weakened_since, "
+    "reports_since and passed_since (results days and checks passed since then), "
+    "headwind_since, avg_score (90 days), protected (held, pinned), the rule it meets for "
+    "leaving with its reason, and displaceable. Not in the score",
+    "selection": "one row per company that would join (added) or leave (retired) now, in order "
+    "(seq): rule, reason, replaces (whom a new one displaces), held_back (why it waits)",
+    "selection_log": "every company that joined or left, by date, with the rule (candidate, "
+    "drastic_change, does_not_perform, industry, displaced, owner) and the reason; "
+    "also the day a company could be bought (buyable) or "
+    "no longer (not_buyable)",
+    "retired_companies": "the companies that left the list and keep their record: retired_on, "
+    "reason, yahoo symbol",
+    "raw_industries": "one row per narrow industry (industries/<key>.yaml): region, sector, "
     "metric, cyclical, the long-term trend and the hype reading with summaries; "
     "raw_industry_members places watchlist companies, raw_peers lists the peers",
     "listing_multiples": "one row per listed share (watchlist companies and peers), basis and "
@@ -208,7 +228,8 @@ TABLES = {
     "scores": "one row per company: the decision score (0-100), verdict (buy, hold, sell or "
     "null), gate, coverage_pct, parts, ruleset, action in words (a small bet's: start small, "
     "add on proof, stop), the main reasons, the company's buy_from (75 for an established "
-    "company not settled, else 65) and sell_to",
+    "company not settled, else 65) and sell_to, buyable (false: the owner's broker does not "
+    "offer it yet, so it is only followed)",
     "score_fragility": "one row per logged day (as_of), company and part, from score_log and "
     "score_part_log: points (what the part adds to the score), score_without (the score had the "
     "part scored zero) and crosses (score and score_without lie on different sides of the "
@@ -320,6 +341,8 @@ For the owner's own view of a company and what it waits for, `research` and `the
 For which companies to consider buying, holding or selling, `scores`, and `score` for one
 company's reasons; `industries` for the industry readings behind them; `track_record` for
 how accurate the scores have been.
+For who could join or leave the list by its own selection, `candidates`: a research round
+carries that out, not you.
 For what the owner holds and how it is doing, `positions`; `add_trade` records a buy or sell
 the owner reports (`add_trades` several), `remove_trade` takes one back. Record trades only
 when the owner says so. To check the trades or the list against a broker's records,
@@ -327,7 +350,8 @@ when the owner says so. To check the trades or the list against a broker's recor
 `financials` gives one company's history in millions of its reporting currency. For anything
 else, call `describe` and then `query` with DuckDB SQL.
 To add a company, find its identifiers with `lookup_company`, then call `add_company`;
-`update_company` and `remove_company` change the list. Change the list only when asked.
+`update_company`, `retire_company` (off the list, its record kept), `reinstate_company` and
+`remove_company` change the list. Change the list only when asked.
 Data is as fresh as the last refresh: check price_date and fin_period_end before calling it
 current. Call `refresh` only when the user asks for fresh data.
 Charts: `prices` draws a company's price chart, `financials` its revenue, margin and earnings,
@@ -625,13 +649,36 @@ def track_record_of(store: Store) -> Row:
     }
 
 
+def candidates_of(store: Store) -> Row:
+    """Give what the selection would change, the screen behind it and where each company stands."""
+    plan = read_plan(store)
+    screen = store.query(
+        "SELECT * EXCLUDE (points) FROM candidate_screen WHERE problem IS NULL ORDER BY rank"
+    )
+    standing = store.query(
+        "SELECT * EXCLUDE (industry) FROM watchlist_standing "
+        "ORDER BY rule IS NULL, NOT displaceable, avg_score NULLS LAST, slug"
+    )
+    recent = store.query(
+        "SELECT date, slug, name, change, rule, reason FROM selection_log "
+        "ORDER BY date DESC, change, slug LIMIT 20"
+    )
+    return {
+        "enabled": plan.enabled,
+        "plan": [asdict(move) for move in plan.moves],
+        "candidates": [_cleaned(row) for row in screen],
+        "standing": [_cleaned(row) for row in standing],
+        "recent": [_cleaned(row) for row in recent],
+    }
+
+
 def industries_of(store: Store) -> list[Row]:
     """List each industry with its members, the two readings and their evidence."""
     rows = store.query(
         """
         SELECT i.* EXCLUDE (fetched_at),
                (SELECT list(slug ORDER BY slug) FROM raw_industry_members AS m
-                WHERE m.industry = i.key) AS companies,
+                JOIN companies USING (slug) WHERE m.industry = i.key) AS companies,
                (SELECT count(*) FROM raw_peers AS p
                 WHERE p.industry = i.key AND p.excluded IS NULL) AS peers,
                (SELECT list({'kind': e.kind, 'claim': e.claim, 'date': e.date,
@@ -968,6 +1015,7 @@ def build_server(settings: Settings) -> MCPServer:  # noqa: C901, PLR0915  (a sm
         years, years of positive free cash flow, revenue in EUR, whether it burns cash). Where
         the figures misread the company (a turnaround, a single good year), offer to set
         `strategy` in its entry with `update_company`; set it only when the user agrees.
+        buyable: false marks a company the owner's broker does not offer yet.
         For a company with clinical trials, `trials_sponsor` is its lead sponsor's name exactly
         as ClinicalTrials.gov gives it; `refresh` of trials then follows its studies.
         """
@@ -991,10 +1039,46 @@ def build_server(settings: Settings) -> MCPServer:  # noqa: C901, PLR0915  (a sm
     def remove_company(slug: str) -> dict[str, object]:
         """Take a company off the watchlist and drop its stored prices and financials.
 
-        Only call it when the user asks. watchlist.yaml.bak keeps the previous list.
+        Only call it when the user asks to delete it for good; `retire_company` keeps its
+        record. watchlist.yaml.bak keeps the previous list.
         """
         change(lambda: live.remove_company(settings, slug))
         return {"removed": slug}
+
+    @server.tool(annotations=_READ)
+    def candidates() -> dict[str, object]:
+        """Show what the watchlist's own selection would change: who could join or leave.
+
+        plan: the companies that would join (added) or leave (retired) now, each with its rule
+        and reason, and held_back, why it waits. candidates: the screen of the industries'
+        peers and the looked-at companies, best first (relative_pct: its multiple against its
+        peers' median; shortlisted: next for a first look). standing: each watchlist company's
+        view, how long it has been weakened, and the rule it meets for leaving, if any.
+        recent: the latest changes to the list. enabled: whether a research round may carry the
+        plan out; this tool changes nothing. A selection ranks companies for a place on the
+        list; it is no buy or sell verdict (that is `scores`).
+        """
+        return read(candidates_of)
+
+    @server.tool(annotations=_EDIT)
+    def retire_company(slug: str, reason: str) -> dict[str, object]:
+        """Take a company off the watchlist and keep its record.
+
+        Its research, logged scores and month-end closes stay, so the track record still counts
+        it, and `reinstate_company` puts it back. A company the owner holds is refused. reason
+        is one plain sentence. Only call it when the user asks.
+        """
+        why = live.Why.owner(reason)
+        change(lambda: live.retire_company(settings, slug, why))
+        return {"retired": slug, "on": why.today.isoformat(), "reason": reason}
+
+    @server.tool(annotations=_EDIT)
+    def reinstate_company(slug: str) -> dict[str, object]:
+        """Put a retired company back on the watchlist and fetch its data again.
+
+        Only call it when the user asks. Returns the same as `add_company`.
+        """
+        return changed(slug, change(lambda: live.reinstate_company(settings, slug)))
 
     @server.tool(annotations=_READ)
     def signals(

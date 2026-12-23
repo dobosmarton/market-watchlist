@@ -100,7 +100,8 @@ def to_trades(entries: Sequence[TradeEntry], watchlist: Watchlist) -> tuple[Trad
     Raises ``ValueError`` for a company that is not on the watchlist and for a sell of more
     shares than the trades before it left.
     """
-    currency = {company.slug: company.listing.ccy for company in watchlist.companies}
+    # a company sold before it retired keeps its trades in the file
+    currency = {company.slug: company.listing.ccy for company in watchlist.with_retired}
     _check_listed(entries, currency.keys())
     _check_never_oversold(entries)
     return tuple(

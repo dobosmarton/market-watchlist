@@ -4,6 +4,10 @@ Adding or updating a company edits ``watchlist.yaml``, fetches that company's pr
 financials, rebuilds the marts and rewrites the dashboard exports. If its prices cannot be
 fetched the change is undone, so the list never gains an entry that shows nothing.
 
+Retiring a company takes it off the list and keeps its record: month-end closes, research and
+logged scores, so the track record still counts it and it can be reinstated. Removing one
+drops its data.
+
 Adding or removing trades edits ``trades.yaml`` and reloads it. A trade goes in at its place
 by date. A trade that does not fit (an unknown company, a sell of more than is held) is
 refused before the file is touched.
@@ -12,19 +16,27 @@ refused before the file is touched.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 
 from wl import trades_file, watchlist_file
 from wl.config import load_watchlist
 from wl.export import write_exports
 from wl.marts import build_marts
+from wl.models import OWNER, ListChange, ListChangeKind
 from wl.pipeline import CORE_JOBS, Job, RunReport, run_refresh
-from wl.sources.trades import NewTrade, TradeEntry, to_trades
+from wl.sources.trades import (
+    SHARE_ROUNDING,
+    NewTrade,
+    TradeEntry,
+    parse_entries,
+    shares_held,
+    to_trades,
+)
 from wl.store import Store
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
-    from datetime import date
     from pathlib import Path
 
     from wl.config import Company
@@ -42,14 +54,83 @@ class Change:
 
 
 @dataclass(frozen=True, slots=True)
+class Why:
+    """Why a company joins or leaves, for the store's record of the list's changes."""
+
+    rule: str
+    reason: str
+    today: date
+
+    @classmethod
+    def owner(cls, reason: str = "The owner's choice") -> Why:
+        """Give the reason for a change the owner made by hand, today."""
+        return cls(OWNER, reason, datetime.now(UTC).date())
+
+
+@dataclass(frozen=True, slots=True)
 class TradesFiled:
     trade_ids: tuple[str, ...]  # the ids filed under, in the order given: given or made up
     report: list[str]  # the refresh report lines for the trades
 
 
-def add_company(settings: Settings, company: Company, *, force: bool = False) -> Change:
+def add_company(
+    settings: Settings, company: Company, *, force: bool = False, why: Why | None = None
+) -> Change:
     """Put a new company on the watchlist and fetch its data; ``force`` keeps it without prices."""
-    return _apply(settings, company, watchlist_file.add, force=force, undo=_forget)
+    change = _apply(settings, company, watchlist_file.add, force=force, undo=_forget)
+    _log(settings, company, "added", why or Why.owner())
+    return change
+
+
+def reinstate_company(settings: Settings, slug: str, why: Why | None = None) -> Change:
+    """Put a retired company back on the watchlist and fetch its data again."""
+    path = _existing(settings.watchlist_path)
+    retired = {c.slug: c for c in load_watchlist(path).retired}
+    if slug not in retired:
+        msg = f"{slug!r} is not among the retired companies"
+        raise ChangeRefusedError(msg)
+
+    def edit(file: Path, returning: Company) -> str:
+        return watchlist_file.reinstate(file, returning.slug)
+
+    company = retired[slug].reinstated()
+    change = _apply(settings, company, edit, force=False, undo=_shelve)
+    _log(settings, company, "added", why or Why.owner())
+    return change
+
+
+def retire_company(settings: Settings, slug: str, why: Why) -> None:
+    """Take a company off the watchlist but keep its record; one the owner holds stays."""
+    path = _existing(settings.watchlist_path)
+    if _shares_held(settings, slug) > SHARE_ROUNDING:
+        msg = f"{slug} is held (trades.yaml), and a company that is held never retires"
+        raise ChangeRefusedError(msg)
+    watchlist_file.retire(path, slug, why.today, why.reason)
+    (company,) = (c for c in load_watchlist(path).retired if c.slug == slug)
+    _shelve(settings, slug)
+    _log(settings, company, "retired", why)
+    _export(settings)
+
+
+def set_buyable(settings: Settings, slug: str, *, buyable: bool, today: date) -> bool:
+    """Say whether the owner's broker offers a company; return whether that changed anything."""
+    path = _existing(settings.watchlist_path)
+    listed = {c.slug: c for c in load_watchlist(path).companies}
+    if slug not in listed:
+        msg = f"{slug!r} is not on the watchlist"
+        raise ChangeRefusedError(msg)
+    if listed[slug].buyable == buyable:
+        return False
+    company = listed[slug].model_copy(update={"buyable": buyable})
+    watchlist_file.replace(path, company)
+    with Store.open(settings) as store:
+        store.sync_watchlist(load_watchlist(path))
+    build_marts(settings)
+    change: ListChangeKind = "buyable" if buyable else "not_buyable"
+    reason = "Your broker offers it now" if buyable else "Your broker does not offer it"
+    _log(settings, company, change, Why(OWNER, reason, today))
+    _export(settings)
+    return True
 
 
 def update_company(settings: Settings, company: Company, *, force: bool = False) -> Change:
@@ -190,8 +271,32 @@ def _forget(settings: Settings, slug: str) -> None:
     """Drop a company's data and bring the companies table back in line with the file."""
     with Store.open(settings) as store:
         store.delete_company(slug)
-        store.sync_companies(load_watchlist(settings.watchlist_path).companies)
+        store.sync_watchlist(load_watchlist(settings.watchlist_path))
     build_marts(settings)
+
+
+def _shelve(settings: Settings, slug: str) -> None:
+    """Drop what a retired company no longer needs and bring the store in line with the file."""
+    with Store.open(settings) as store:
+        store.retire_company(slug)
+        store.sync_watchlist(load_watchlist(settings.watchlist_path))
+    build_marts(settings)
+
+
+def _log(settings: Settings, company: Company, change: ListChangeKind, why: Why) -> None:
+    with Store.open(settings) as store:
+        store.log_change(
+            ListChange(
+                date=why.today, slug=company.slug, name=company.name, change=change,
+                rule=why.rule, reason=why.reason,
+            )
+        )  # fmt: skip
+
+
+def _shares_held(settings: Settings, slug: str) -> float:
+    path = settings.trades_path
+    entries = parse_entries(path.read_text(encoding="utf-8")) if path.exists() else ()
+    return shares_held(entries).get(slug, 0.0)
 
 
 def _refetch(settings: Settings, slug: str) -> None:

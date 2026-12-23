@@ -34,7 +34,7 @@ refresh *what="all":
     uv run wl refresh {{what}}
 
 # On macOS, with launchd: `wl refresh` daily at `hour`, the late closes' pass at `late` (local time)
-schedule hour="7" late="13":
+schedule hour="13" late="16":
     #!/usr/bin/env bash
     set -euo pipefail
     agents="$HOME/Library/LaunchAgents"

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 import duckdb
 import pytest
 
+from wl.config import RetiredCompany, Watchlist
 from wl.mcp_server import track_record_of
 from wl.models import (
     DateRange,
@@ -39,7 +40,6 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-    from wl.config import Watchlist
     from wl.settings import Settings
     from wl.store import Row
 
@@ -719,3 +719,67 @@ def test_the_track_record_tool_reports_what_followed_each_moved_view_as_text(
     assert [(v["horizon"], v["change"], v["benchmark"], v["hit_pct"]) for v in found["views"]] == [
         (3, "strengthened", "index", 100.0)
     ]
+
+
+# ---------------------------------------------------------------- a retired company
+def retired(store: Store, watchlist: Watchlist, slug: str = "acme") -> None:
+    """Take a company off the list the way `wl retire` does."""
+    leaving = RetiredCompany(
+        **watchlist.get(slug).model_dump(), retired_on=date(2026, 11, 1), reason="Its thesis broke"
+    )
+    left = tuple(c for c in watchlist.companies if c.slug != slug)
+    store.retire_company(slug)
+    store.sync_watchlist(Watchlist(companies=left, retired=(leaving,)))
+
+
+def test_a_retired_company_stays_in_the_track_record(
+    loaded: Store, watchlist: Watchlist, tmp_path: Path
+) -> None:
+    with_industry(loaded, tmp_path)
+    with_notes(loaded)
+    with_closes(loaded, "acme", 100, 101, 102, 110)
+    with_index(loaded, 100, 100, 100, 105)
+    for symbol in ("A", "B", "C"):
+        loaded.replace_peer_closes(symbol, market(symbol, "peer", 100, 100, 100, 104))
+    with_logged(loaded, "acme", date(2025, 1, 20), 70.0, "buy", quality=1.5)
+    record = "SELECT * FROM score_outcomes WHERE slug = 'acme' ORDER BY month, horizon"
+    before = loaded.query(record)
+
+    retired(loaded, watchlist)
+
+    assert loaded.query(record) == before
+    assert outcome(loaded)["excess_peers_pct"] == pytest.approx(6.0)  # 10% against the peers' 4%
+
+
+@pytest.mark.parametrize(
+    "mart",
+    ["scores", "score_parts", "signals", "research", "valuation", "calendar", "peer_valuation"],
+)
+def test_a_retired_company_leaves_every_view_of_today(
+    loaded: Store, watchlist: Watchlist, tmp_path: Path, mart: str
+) -> None:
+    with_industry(loaded, tmp_path, long_term={
+        "level": "tailwind", "summary": "Up.", "reviewed": "2026-10-01",
+        "evidence": [{"claim": "c", "date": "2026-09-01", "source_url": "https://example.com"}],
+    })  # fmt: skip
+    with_notes(loaded)
+
+    retired(loaded, watchlist)
+
+    assert loaded.query(f"SELECT slug FROM marts.{mart} WHERE slug = 'acme'") == []  # noqa: S608
+
+
+def test_logging_after_a_retirement_keeps_that_days_score(
+    loaded: Store, watchlist: Watchlist
+) -> None:
+    with_notes(loaded)
+    loaded.log_scores()
+    retired(loaded, watchlist)
+    loaded.upsert_prices([
+        PriceBar(slug="euro-co", date=date(2026, 10, 27), open=None, high=None, low=None,
+                 close=9.0, volume=None, ccy="EUR", source="t")
+    ])  # fmt: skip
+
+    loaded.log_scores()
+
+    assert [row["slug"] for row in logged(loaded)] == ["acme"]

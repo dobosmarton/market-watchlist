@@ -1,0 +1,52 @@
+# A candidate for the watchlist: a company the screen shortlisted, and what a first look found.
+# Copy to candidates/<slug>.yaml (gitignored); the file name is the slug it would get.
+#   mkdir -p candidates && cp candidates.example/widget-ag.yaml candidates/<slug>.yaml
+# `wl refresh candidates` loads the files, `wl select` shows what the watchlist would change.
+#
+# yahoo      its Yahoo symbol: the peer or screen hit it was found as
+# industry   the industry file it belongs to (industries/<key>.yaml)
+# found_by   peer (a peer of a watchlist company's industry) | screen (the wider screen)
+# buyable    whether your broker offers this share, checked there: true or false. A promote needs
+#            it; one you cannot buy yet joins one of the `outside` places of selection.yaml.
+# entry      the watchlist entry it would get, in the format of watchlist.example.yaml; a
+#            promote needs it. Its slug is the file name and its listing's yahoo the symbol.
+# looks      one per first look, oldest first, at most one a day:
+#   verdict       promote (worth a place) | watch (not now) | drop (not a value investment;
+#                 it is left alone for 180 days)
+#   case_for      why it could be worth more than its price, in two or three sentences
+#   risks         what would make that wrong
+#   next_results  its next results day, if known: the look goes stale on that day
+#   sources       each claim behind the look, with the page it stands on and a short quote
+#   second        the second opinion of an agent that did not write the look: agrees, and why.
+#                 A promote joins the list only once the second opinion agrees.
+#
+# Example: Widget AG, a made-up peer.
+name: Widget AG
+yahoo: WID.DE
+industry: widgets-eu
+found_by: peer
+buyable: true
+entry:
+  slug: widget-ag
+  name: Widget AG
+  group: Industrials
+  lei: EXAMPLE0LEI000000002
+  listing: { mic: XETR, ticker: WID, ccy: EUR, yahoo: WID.DE }
+  reporting_ccy: EUR
+  sources: { prices: yahoo, financials: manual }
+looks:
+  - date: 2026-12-10
+    verdict: promote
+    case_for: >-
+      Free cash flow covered the dividend twice in each of the last five years, and the share
+      trades a third below its peers on EBITDA.
+    risks: One customer brings 30% of sales; its contract ends in 2028.
+    next_results: 2027-02-18
+    sources:
+      - claim: Free cash flow was EUR 120m in fiscal 2025
+        url: https://example.com/widget-annual-report-2025
+        quote: Free cash flow amounted to EUR 120 million
+    second:
+      date: 2026-12-11
+      agrees: true
+      note: The report bears every figure out; the customer risk is priced in.

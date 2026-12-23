@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated
 
 import typer
 
+from wl import live, selection
 from wl.config import load_watchlist
 from wl.export import write_exports
 from wl.http import make_client
@@ -19,6 +21,8 @@ from wl.sources.gleif import lei_for_isin
 from wl.store import Store
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
+
     import httpx
 
     from wl.config import Company, Watchlist
@@ -41,6 +45,7 @@ class What(StrEnum):
     TRADES = Job.TRADES.value
     HISTORY = Job.HISTORY.value
     INDUSTRIES = Job.INDUSTRIES.value
+    CANDIDATES = Job.CANDIDATES.value
     PEERS = Job.PEERS.value
     BENCHMARKS = Job.BENCHMARKS.value
     TRIALS = Job.TRIALS.value
@@ -50,6 +55,16 @@ class What(StrEnum):
 @app.callback()
 def _setup() -> None:
     configure_logging()
+
+
+@contextmanager
+def _refusal_shown() -> Generator[None]:
+    """Print why a change to the list was refused and exit with 1."""
+    try:
+        yield
+    except ValueError as exc:  # refused, or one of the owner's files is not valid
+        typer.echo(str(exc))
+        raise typer.Exit(1) from exc
 
 
 def _load_watchlist(settings: Settings) -> Watchlist:
@@ -157,6 +172,58 @@ def companies() -> None:
             f"{c.slug:10} {c.listing.ticker:9} prices={c.sources.prices:10} "
             f"financials={c.sources.financials:7} {ids}"
         )
+
+
+@app.command()
+def select(
+    *,
+    apply: Annotated[
+        bool, typer.Option("--apply", help="Carry the changes out, when selection.yaml allows it.")
+    ] = False,
+) -> None:
+    """Say which companies would join or leave the watchlist, and why; --apply does it."""
+    settings = Settings()
+    _load_watchlist(settings)
+    _build(settings)
+    plan = selection.plan_of(settings)
+    typer.echo("\n".join(plan.lines()))
+    if not apply:
+        return
+    if not plan.enabled:
+        typer.echo(f"the selection is off (enabled: false in {settings.selection_path})")
+        return
+    outcome = selection.apply_plan(settings, plan, datetime.now(UTC).date())
+    typer.echo("\n".join(["", "done:", *(outcome.lines() or ["nothing was due"])]))
+    if outcome.failed:
+        raise typer.Exit(1)
+
+
+@app.command()
+def retire(slug: str, reason: Annotated[str, typer.Option(help="Why it leaves.")]) -> None:
+    """Take a company off the watchlist and keep its record (research, scores, month-ends)."""
+    with _refusal_shown():
+        live.retire_company(Settings(), slug, live.Why.owner(reason))
+    typer.echo(f"{slug} retired; `wl reinstate {slug}` puts it back")
+
+
+@app.command()
+def reinstate(slug: str) -> None:
+    """Put a retired company back on the watchlist and fetch its data again."""
+    with _refusal_shown():
+        change = live.reinstate_company(Settings(), slug)
+    typer.echo("\n".join([*change.report, *change.hints]))
+
+
+@app.command()
+def buyable(
+    slug: str,
+    no: Annotated[bool, typer.Option("--no", help="It cannot be bought.")] = False,  # noqa: FBT002
+) -> None:
+    """Say that your broker offers a company now, or with --no that it does not."""
+    with _refusal_shown():
+        changed = live.set_buyable(Settings(), slug, buyable=not no, today=datetime.now(UTC).date())
+    state = "cannot be bought yet" if no else "can be bought"
+    typer.echo(f"{slug} {state}" + ("" if changed else ", as the list already said"))
 
 
 @app.command("resolve-ids")

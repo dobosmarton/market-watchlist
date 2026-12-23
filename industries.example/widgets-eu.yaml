@@ -8,6 +8,13 @@
 # least three have figures. The comparison uses their median.
 name: European widget makers
 region: Europe                 # where the companies compete: Global, Europe, North America ...
+sector: industrials            # optional: the broad sector, one of the eleven of the common
+                               # classification: energy, materials, industrials,
+                               # consumer_discretionary, consumer_staples, health_care,
+                               # financials, information_technology,
+                               # communication_services, utilities, real_estate. With metric
+                               # pe, name it unless the companies are banks or insurers: those
+                               # are judged without their debt and cash flows
 cyclical: false                # true: earnings swing with a cycle (shipping, steel), so the
                                # company's own history uses the cycle-adjusted multiple
 metric: ev_ebitda              # ev_ebitda | pe (banks, insurers) | ev_sales (loss-makers) |

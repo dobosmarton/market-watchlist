@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 import pytest
+import structlog
 import yaml
 from pydantic import SecretStr
 
@@ -83,10 +84,20 @@ def settings(tmp_path: Path) -> Settings:
         export_dir=tmp_path / "exports",
         manual_dir=tmp_path / "financials",
         watchlist_path=tmp_path / "watchlist.yaml",  # never the real list
+        trades_path=tmp_path / "trades.yaml",
+        candidates_dir=tmp_path / "candidates",
+        selection_path=tmp_path / "selection.yaml",
         sec_user_agent="wl-tests test@example.com",
         twelvedata_api_key=SecretStr("test-key"),
         _env_file=None,  # pyright: ignore[reportCallIssue]
     )
+
+
+@pytest.fixture(autouse=True)
+def fresh_logging() -> Iterator[None]:
+    """Undo a command's logging set-up: it writes to that test's stderr, closed afterwards."""
+    yield
+    structlog.reset_defaults()
 
 
 @pytest.fixture

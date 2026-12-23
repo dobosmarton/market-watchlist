@@ -1,9 +1,9 @@
-"""Edit ``watchlist.yaml`` in place: add, replace or remove one company entry.
+"""Edit ``watchlist.yaml`` in place: add, replace, remove, retire or reinstate one company.
 
 Edits work on the text, one entry block at a time, so comments, group headers and the
 ``{ mic: ..., ticker: ... }`` style survive. Each edit is checked by loading the new text and
 comparing it with the intended list before anything is written; the previous version is kept
-as ``watchlist.yaml.bak``.
+as ``watchlist.yaml.bak``. Retired companies stand in a ``retired:`` section, always the last.
 """
 
 from __future__ import annotations
@@ -17,9 +17,11 @@ from typing import TYPE_CHECKING
 import yaml
 from pydantic import TypeAdapter, ValidationError
 
-from wl.config import Watchlist
+from wl.config import RetiredCompany, Watchlist
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from datetime import date
     from pathlib import Path
 
     from wl.config import Company
@@ -28,6 +30,8 @@ _ITEM = re.compile(r"^(\s*)- ")
 _DEFAULT_YEAR_END = 12  # left out of entries, like in the example
 _ENTRY = TypeAdapter(tuple[dict[str, object]])  # one list item holding one mapping
 _INLINE = "  # "  # how inline comments are written in the watchlist
+_RETIRED = re.compile(r"^retired:[^\S\n]*(#.*)?$", re.MULTILINE)
+_RETIRED_HEADER = "retired:  # left the list; their record stays (`wl reinstate <slug>`)"
 _FILLER = re.compile(r"^\s*(#.*)?$")  # blank and comment lines between entries
 
 
@@ -43,53 +47,88 @@ class _Block:
     end: int  # one past its last line (trailing blank and comment lines excluded)
 
 
+@dataclass(frozen=True, slots=True)
+class _File:
+    """The file's text in two parts: the list, and the ``retired:`` section below it."""
+
+    active: str
+    retired: str  # from its ``retired:`` line on; empty without one
+
+    @classmethod
+    def split(cls, text: str) -> _File:
+        header = _RETIRED.search(text)
+        if header is None:
+            return cls(text, "")
+        return cls(text[: header.start()], text[header.start() :])
+
+    def edited(self, active: Sequence[str]) -> str:
+        """Return the whole text with the list's lines replaced."""
+        return "".join(active) + self.retired
+
+
 def add(path: Path, company: Company) -> str:
     """Insert a company after the last one in its group (or at the end); return the old text."""
     text = path.read_text(encoding="utf-8")
-    lines, blocks = _parse(text)
-    expected = [*_load(text).companies, company]
-    in_group = [b for b in blocks if b.group == company.group]
-    at = (in_group or blocks)[-1].end
-    lines[at:at] = ["\n", *render(company)]
-    return _write(path, text, lines, expected)
+    file = _File.split(text)
+    lines = _with(file.active, company)
+    return _write(path, text, file.edited(lines), (*_load(text).companies, company))
 
 
 def replace(path: Path, company: Company) -> str:
     """Replace the entry with the same slug where it stands (moving it if its group changed)."""
     text = path.read_text(encoding="utf-8")
-    lines, blocks = _parse(text)
+    file = _File.split(text)
+    lines, blocks = _parse(file.active)
     block = _find(blocks, company.slug)
-    if block.group != company.group:
-        remove(path, company.slug)
-        add(path, company)
-        path.with_name(f"{path.name}.bak").write_text(text, encoding="utf-8")
-        return text
+    if block.group == company.group:
+        old_entry = lines[block.start : block.end]
+        lines[block.start : block.end] = _keep_inline_comments(old_entry, render(company))
+    else:
+        lines = _with("".join(_without(file.active, company.slug)), company)
     expected = [company if c.slug == company.slug else c for c in _load(text).companies]
-    old_entry = lines[block.start : block.end]
-    lines[block.start : block.end] = _keep_inline_comments(old_entry, render(company))
-    return _write(path, text, lines, expected)
+    return _write(path, text, file.edited(lines), expected)
 
 
 def remove(path: Path, slug: str) -> str:
     """Delete one entry; its group header goes too when no other entry is left under it."""
     text = path.read_text(encoding="utf-8")
-    lines, blocks = _parse(text)
-    block = _find(blocks, slug)
-    index = blocks.index(block)
-    before_start = blocks[index - 1].end if index else _first_gap_start(lines, block.start)
-    after_end = blocks[index + 1].start if index + 1 < len(blocks) else block.end
-    header_before = any(line.strip().startswith("#") for line in lines[before_start : block.start])
-    header_after = any(line.strip().startswith("#") for line in lines[block.end : after_end])
-    if header_before and not header_after and index + 1 < len(blocks):
-        del lines[block.start : after_end]  # the next entry inherits this one's group header
-    else:
-        del lines[before_start : block.end]
-    expected = [c for c in _load(text).companies if c.slug != slug]
-    return _write(path, text, lines, expected)
+    file, before = _File.split(text), _load(text)
+    if any(c.slug == slug for c in before.retired):
+        retired = [c for c in before.retired if c.slug != slug]
+        new = file.active + _without_retired(file.retired, slug)
+        return _write(path, text, new, before.companies, retired)
+    lines = _without(file.active, slug)
+    return _write(path, text, file.edited(lines), [c for c in before.companies if c.slug != slug])
+
+
+def retire(path: Path, slug: str, on: date, reason: str) -> str:
+    """Move an entry to the ``retired:`` section at the end of the file, with the day and why."""
+    text = path.read_text(encoding="utf-8")
+    file, before = _File.split(text), _load(text)
+    lines = _without(file.active, slug)
+    leaving = RetiredCompany(**before.get(slug).model_dump(), retired_on=on, reason=reason)
+    section = f"{(file.retired or _RETIRED_HEADER).rstrip()}\n" + "".join(render(leaving))
+    new = f"{''.join(lines).rstrip()}\n\n{section}"
+    companies = [c for c in before.companies if c.slug != slug]
+    return _write(path, text, new, companies, (*before.retired, leaving))
+
+
+def reinstate(path: Path, slug: str) -> str:
+    """Move a retired entry back to the list, after the last company in its group."""
+    text = path.read_text(encoding="utf-8")
+    file, before = _File.split(text), _load(text)
+    returning = next((c for c in before.retired if c.slug == slug), None)
+    if returning is None:
+        msg = f"{slug!r} is not among the retired companies"
+        raise WatchlistEditError(msg)
+    company = returning.reinstated()
+    new = "".join(_with(file.active, company)) + _without_retired(file.retired, slug)
+    retired = [c for c in before.retired if c.slug != slug]
+    return _write(path, text, new, (*before.companies, company), retired)
 
 
 def restore(path: Path, text: str) -> None:
-    """Put back a previous version returned by ``add``, ``replace`` or ``remove``."""
+    """Put back a previous version, as every edit returns it."""
     _replace_file(path, text)
 
 
@@ -115,10 +154,52 @@ def render(company: Company) -> list[str]:
         entry.append(f"strategy: {company.strategy}")
     if company.trials_sponsor is not None:
         entry.append(f"trials_sponsor: {_scalar(company.trials_sponsor)}")
+    if not company.buyable:
+        entry.append("buyable: false")
+    if isinstance(company, RetiredCompany):
+        entry += [
+            f"retired_on: {company.retired_on}",
+            f"reason: {_scalar(company.reason)}",
+        ]
     return [f"  - {entry[0]}\n", *(f"    {line}\n" for line in entry[1:])]
 
 
 # ---------------------------------------------------------------------- helpers
+def _with(active: str, company: Company) -> list[str]:
+    """Put a company after the last one in its group (or at the end) in the list's lines."""
+    lines, blocks = _parse(active)
+    in_group = [b for b in blocks if b.group == company.group]
+    at = (in_group or blocks)[-1].end
+    lines[at:at] = ["\n", *render(company)]
+    return lines
+
+
+def _without(active: str, slug: str) -> list[str]:
+    """Take a company out of the list's lines, its group header if no entry is left under it."""
+    lines, blocks = _parse(active)
+    block = _find(blocks, slug)
+    index = blocks.index(block)
+    before_start = blocks[index - 1].end if index else _first_gap_start(lines, block.start)
+    after_end = blocks[index + 1].start if index + 1 < len(blocks) else block.end
+    header_before = any(line.strip().startswith("#") for line in lines[before_start : block.start])
+    header_after = any(line.strip().startswith("#") for line in lines[block.end : after_end])
+    if header_before and not header_after and index + 1 < len(blocks):
+        del lines[block.start : after_end]  # the next entry inherits this one's group header
+    else:
+        del lines[before_start : block.end]
+    return lines
+
+
+def _without_retired(section: str, slug: str) -> str:
+    """Take one entry out of the ``retired:`` section; nothing once it was the only one."""
+    lines, blocks = _parse(section)
+    block = _find(blocks, slug)
+    if len(blocks) == 1:
+        return ""
+    del lines[block.start : block.end]
+    return "".join(lines)
+
+
 def _parse(text: str) -> tuple[list[str], list[_Block]]:
     lines = text.splitlines(keepends=True)
     starts = [i for i, line in enumerate(lines) if (m := _ITEM.match(line)) and _is_item(m)]
@@ -184,11 +265,20 @@ def _load(text: str) -> Watchlist:
         raise WatchlistEditError(_errors(exc)) from exc
 
 
-def _write(path: Path, old: str, lines: list[str], expected: list[Company]) -> str:
-    """Check the edited text against the intended list, then keep a backup and write it."""
-    new = "".join(lines)
+def _write(
+    path: Path,
+    old: str,
+    new: str,
+    companies: Sequence[Company],
+    retired: Sequence[RetiredCompany] | None = None,
+) -> str:
+    """Check the edited text against the intended list, then keep a backup and write it.
+
+    Without ``retired`` the edit leaves the retired companies as they are.
+    """
+    kept = _load(old).retired if retired is None else tuple(retired)
     try:
-        intended = Watchlist(companies=tuple(expected))
+        intended = Watchlist(companies=tuple(companies), retired=kept)
     except ValidationError as exc:
         raise WatchlistEditError(_errors(exc)) from exc
     if _by_slug(_load(new)) != _by_slug(intended):  # entries may sit anywhere in the file
@@ -200,7 +290,7 @@ def _write(path: Path, old: str, lines: list[str], expected: list[Company]) -> s
 
 
 def _by_slug(watchlist: Watchlist) -> dict[str, Company]:
-    return {company.slug: company for company in watchlist.companies}
+    return {company.slug: company for company in watchlist.with_retired}
 
 
 def _replace_file(path: Path, text: str) -> None:
