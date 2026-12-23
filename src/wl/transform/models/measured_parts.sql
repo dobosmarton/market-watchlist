@@ -56,8 +56,8 @@ limits AS (
         1.0 AS warning_cap
 ),
 
--- a bank (marts.profile) is judged on its return on equity and its share count alone
-banks AS (SELECT slug FROM marts.profile WHERE bank),
+-- a bank (marts.strategies) is judged on its return on equity and its share count alone
+banks AS (SELECT slug FROM marts.strategies WHERE bank),
 
 -- today's strength, and each fiscal year's from its annual report
 strength_figures AS (

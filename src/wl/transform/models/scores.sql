@@ -7,7 +7,7 @@ MODEL (
 -- of its parts (marts.score_parts), on its ruleset's weights (marts.score_weights), the
 -- weights of missing parts shared among the rest.
 -- verdict: buy from buy_from, sell up to sell_to, hold between. An established company that
--- is not settled (marts.profile: a profit in each of its last three fiscal years) needs
+-- is not settled (marts.strategies: a profit in each of its last three fiscal years) needs
 -- unsettled_buy_from: the less certain its figures, the wider the margin a buy asks for, as
 -- an analyst asks a deeper discount at higher uncertainty. Gates: buy needs a view our
 -- research has formed, so an open or a weakened thesis never gets it (an open one that would
@@ -80,7 +80,7 @@ scored AS (
     FROM summed AS s
     CROSS JOIN limits AS l
     LEFT JOIN marts.research AS r USING (slug)
-    LEFT JOIN marts.profile AS p USING (slug)
+    LEFT JOIN marts.strategies AS p USING (slug)
 ),
 
 gated AS (

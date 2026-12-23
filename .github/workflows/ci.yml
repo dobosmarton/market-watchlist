@@ -18,7 +18,13 @@ jobs:
       - run: uv run basedpyright
       - run: uv run ty check
         continue-on-error: true  # ty is in beta; becomes blocking at 1.0
-      - run: uv run pytest
+      # GitHub's runner has four logical cores on two physical ones, and `auto` counts the latter
+      - run: uv run pytest -n logical
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
       - run: docker build -t watchlist-data .
 
   ui:

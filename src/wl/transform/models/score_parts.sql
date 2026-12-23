@@ -91,8 +91,8 @@ industry AS (
     JOIN main.raw_industries AS i ON i.key = m.industry
 ),
 
--- a bank (marts.profile) has no burn to fund
-banks AS (SELECT slug FROM marts.profile WHERE bank),
+-- a bank (marts.strategies) has no burn to fund
+banks AS (SELECT slug FROM marts.strategies WHERE bank),
 
 -- ---------------------------------------------------------------- the ruleset
 -- which ruleset scores a company (marts.ruleset_of, which the composite backtest reads too).

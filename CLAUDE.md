@@ -125,9 +125,10 @@
   checks the result against the intended list; tests point `watchlist_path` at a tmp file.
 - A company's data source is chosen in `watchlist.yaml`, never by branching on slugs in code.
   `financials/<slug>.yaml` also adds typed years to an `sec`/`esef` company (`WithManualYears`).
-- A company's strategy (established, emerging, pre_revenue) is `marts.profile`'s screen of its
+- A company's strategy (established, emerging, pre_revenue) is `marts.strategies`' screen of its
   own figures, unless the owner set `strategy:` in its watchlist entry; never chosen by slug.
-  The screen's thresholds live in its `limits` CTE.
+  The screen's thresholds live in its `limits` CTE. `marts.profile` is that plus the cash burn;
+  a mart that needs only the strategy, `bet` or `bank` reads `marts.strategies`, which plans faster.
 - Trials: `trials_sponsor` in a watchlist entry is the registry's own lead sponsor name, and
   `Job.TRIALS` keeps only the studies led by exactly that name (ignoring case). Each version
   the registry posts is a row of `raw_trials`, inserted once (`INSERT OR IGNORE`); a change is

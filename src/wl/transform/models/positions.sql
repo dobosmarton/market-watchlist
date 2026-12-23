@@ -7,7 +7,7 @@ MODEL (
 -- the latest close, and the gain, in the trading currency and in EUR. The EUR gain includes
 -- the currency's move since each buy (cost at the buy-day rate, value at the latest rate).
 -- weight_pct is the position's share of all open positions by EUR value. bet is
--- marts.profile's (a small bet or a position), and capital_pct the cost's share of the capital
+-- marts.strategies' (a small bet or a position), and capital_pct the cost's share of the capital
 -- stated in trades.yaml, null without one: the size limits (marts.size_limits) go by it.
 -- realised and realised_eur add up every sell so far, closed holdings included.
 WITH trades AS (SELECT * FROM marts.trades),
@@ -39,7 +39,7 @@ valued AS (
         r.bet
     FROM latest AS l
     JOIN opened AS o USING (slug)
-    JOIN marts.profile AS r USING (slug)
+    JOIN marts.strategies AS r USING (slug)
     LEFT JOIN sold AS d USING (slug)
     LEFT JOIN marts.price_stats AS s USING (slug)
     LEFT JOIN marts.fx_latest AS fx ON fx.quote = l.ccy
