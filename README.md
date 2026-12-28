@@ -725,7 +725,7 @@ a few companies, above all when it runs in the morning. The late pass fetches pr
 only for the companies whose newest close is older than the last weekday, then rebuilds the
 marts; with every close in it prints `every close is in` and rebuilds nothing. A public holiday
 makes a company look stale, and the pass then fetches nothing new. The jobs log to
-`~/Library/Logs/watchlist-data/refresh.log` and `refresh-late.log`; each run ends with a line
+`~/Library/Logs/market-watchlist/refresh.log` and `refresh-late.log`; each run ends with a line
 `refresh finished <UTC time>: <n> jobs, <n> failed`, so a run that stalled has none.
 `just unschedule` removes both jobs. The track record measures each company's last logged
 score of a month, and a month without a refresh cannot be logged afterwards.
