@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     storage: Literal["duckdb", "ducklake"] = "duckdb"
 
     sec_user_agent: str = Field(
-        default="watchlist-data contact@example.com",
+        default="market-watchlist contact@example.com",
         description="SEC fair-access policy: identify the client with a name and email.",
     )
     twelvedata_api_key: SecretStr | None = None

@@ -328,7 +328,7 @@ _HTML_TAG = '<html lang="en">'
 _NOT_BUILT = """<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="color-scheme" content="light dark">
 <p style="font: 14px system-ui, sans-serif">The chart views are not built: run
-<code>just ui</code> in the watchlist-data folder, then restart the app.</p></html>
+<code>just ui</code> in this project's folder, then restart the app.</p></html>
 """
 _SPEC_ROOTS = ("mark", "layer", "concat", "hconcat", "vconcat", "facet", "repeat")
 

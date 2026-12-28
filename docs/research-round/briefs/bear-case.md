@@ -21,7 +21,7 @@ The coordinator gives you:
   owner's live store, which needs none.
 - `research_file`: the company's research notes, the file you add to. For the live store it is
   `<private>/research/<slug>.yaml`.
-- `repo`: the watchlist-data checkout whose code reads the store, by default
+- `repo`: the checkout whose code reads the store, by default
   `<repo>`.
 - `bear_cases_dir`: the folder for your review, by default
   `<workspace>/bear_cases`.

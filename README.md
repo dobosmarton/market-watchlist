@@ -1,4 +1,4 @@
-# watchlist-data
+# market-watchlist
 
 Data, scores and research for a personal stock watchlist. For the companies on your list it
 collects daily prices, ECB exchange rates, annual and interim figures, filings, insider trades
@@ -688,7 +688,7 @@ the full path to `uv` (`which uv` prints it):
   "mcpServers": {
     "watchlist": {
       "command": "/Users/you/.local/bin/uv",
-      "args": ["run", "--quiet", "--directory", "/path/to/watchlist-data", "wl", "mcp"]
+      "args": ["run", "--quiet", "--directory", "/path/to/market-watchlist", "wl", "mcp"]
     }
   }
 }
@@ -1014,7 +1014,7 @@ and the price providers. What remains worth knowing:
   announcements, and short interest outside the US. The HTTP client trusts the OS certificate store, which
   BaFin's certificate chain needs.
 - **User-Agent**: the SEC asks for a name and email (`WL_SEC_USER_AGENT`); only SEC hosts get
-  it. Every other source sees just "watchlist-data (personal research)".
+  it. Every other source sees just "market-watchlist (personal research)".
 - **DuckLake** storage does not work yet: DuckLake has no primary keys, which the raw tables
   and their upserts rely on. Keep the default `WL_STORAGE=duckdb` for now.
 - **DuckDB 1.x**: SQLMesh supports DuckDB 1.x only, so it is pinned below 2. A database file

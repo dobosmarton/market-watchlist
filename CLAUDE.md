@@ -1,4 +1,4 @@
-# watchlist-data: notes for Claude
+# market-watchlist: notes for Claude
 
 - Python 3.13, uv, src layout (`src/wl`). Run everything through `uv run` or `just`.
 - Before finishing any change, run `just check` (ruff format, ruff check, basedpyright strict,
@@ -162,6 +162,9 @@
 - The dashboard's page is `ui/dashboard/` (plain scripts, linted by Biome, not built); its data
   come from `wl.rounds.dashboard`. Words about a particular company (glossary entries, source
   hosts) go in the workspace's own files, never here.
+- "watchlist-data" is what the research pages call this project's store when they cite it
+  (`STORE_NAME` in `wl.rounds.claims`), so the data briefs, the briefs and the dashboard keep that
+  name; the project itself is market-watchlist.
 - Run `wl round names` before a commit: this repo is public and the watchlist is not.
 - The owner's own files (the list, trades, `selection.yaml`, `financials/`, `research/`,
   `industries/`, `candidates/`) are in the folder `WL_PRIVATE_DIR` names, by default this

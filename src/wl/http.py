@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 # Hosts other than the SEC's get the tool's name without a contact address, so the name and
 # email the SEC asks for in `sec_user_agent` go to the SEC only. (A browser string would be
 # blocked: filings.xbrl.org answers it with 403.)
-TOOL_USER_AGENT = "watchlist-data (personal research)"
+TOOL_USER_AGENT = "market-watchlist (personal research)"
 
 
 def make_client(

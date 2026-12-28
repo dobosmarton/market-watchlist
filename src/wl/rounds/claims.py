@@ -38,7 +38,7 @@ CLAIM_PARTS = (REPORTED, NEWS, PRICE)
 FALLBACK_PARTS = (REPORTED,)  # a reported figure without a link rests on the primary source
 UNSOURCED_PARTS = (REPORTED, NEWS)  # a claim there without a link is always sampled
 SAMPLE_SIZE = 5
-STORE_NAME = "watchlist-data"
+STORE_NAME = "watchlist-data"  # what the pages call this project's store when they cite it
 UNSOURCED: ClaimClass = "unsourced"
 STORE: ClaimClass = "store"
 

@@ -1,7 +1,7 @@
 [project]
-name = "watchlist-data"
+name = "market-watchlist"
 version = "0.1.0"
-description = "Personal data pipeline for the market-analysis watchlist: prices, FX, filings, valuation ratios."
+description = "Data, scores and research for a personal stock watchlist."
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
