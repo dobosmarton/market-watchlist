@@ -1,12 +1,20 @@
 # watchlist-data
 
-The data pipeline behind the market-analysis watchlist dashboard. For the companies on your
-watchlist it collects daily prices, ECB exchange rates and annual reported financials from free public
-sources, stores them in DuckDB, computes valuation ratios in SQL, and writes the two JSON files
-the dashboard reads. An MCP server lets Claude answer questions from the same data.
+Data, scores and research for a personal stock watchlist. For the companies on your list it
+collects daily prices, ECB exchange rates, annual and interim figures, filings, insider trades
+and more from free public sources, stores them in DuckDB, and works everything out in SQL:
 
-**Status: milestones 2 and 4.** It runs end to end from a CLI against the live sources. See
-[Data caveats](#data-caveats) for what the figures can and cannot tell you.
+- **[Valuation ratios and signals](#ask-claude-about-your-watchlist)**: what a company costs, and
+  what changed. An MCP server lets Claude answer questions from the same data.
+- **[A decision score](#the-decision-score)** per company, with its reasons, and a
+  [track record](#track-record) of how the scores turned out.
+- **[A list that renews itself](#a-list-that-renews-itself)**: who could join and who should
+  leave, by fixed rules.
+- **[Research rounds](#research-rounds)**: the `wl round` commands with which Claude's agents
+  review the companies, check each other's figures and publish a dashboard.
+
+It runs end to end from a CLI against the live sources. See [Data caveats](#data-caveats) for what
+the figures can and cannot tell you, and the [Roadmap](#roadmap) for what is still missing.
 
 ## How it works
 
@@ -14,35 +22,29 @@ the dashboard reads. An MCP server lets Claude answer questions from the same da
 watchlist.yaml                 companies, identifiers, and the data source for each one
       │
       ▼
-src/wl/sources/                Frankfurter (ECB FX), Twelve Data, Yahoo, Euronext, SEC EDGAR,
-                               filings.xbrl.org, hand-entered financials/<slug>.yaml,
-                               BaFin, Oslo NewsWeb, Nasdaq Nordic news, Yahoo's calendar,
-                               your research notes in research/<slug>.yaml,
-                               your own trades in trades.yaml
-      │  typed records: FxRate, PriceBar, Fact, Filing, InsiderTrade, CalendarEvent,
-      │  ResearchNote, Trade
+src/wl/sources/                public sources: prices, FX, filed figures, filings, insiders,
+                               calendar, estimates, short interest, trials, peers (see Sources);
+                               your own files: financials/, research/, industries/, candidates/,
+                               trades.yaml, selection.yaml
+      │  typed records: FxRate, PriceBar, Fact, Filing, InsiderTrade, CalendarEvent, ...
       ▼
-raw_fx, raw_prices,            DuckDB file, or DuckLake (SQLite catalog + Parquet)
-raw_facts, raw_filings,
-raw_insider_trades,
-raw_calendar, raw_theses,
-raw_reviews, raw_checks,
-raw_trades, companies
+raw_* tables, companies,       DuckDB file
+score_log, selection_log       (the two logs are history: past days are never rewritten)
       │  concept_map: US-GAAP, IFRS and manual tags → one concept set
       ▼
-marts.fin_annual,              SQLMesh view models in src/wl/transform/, built after
-marts.price_stats,             every refresh
-marts.valuation
+marts.valuation, signals,      SQLMesh view models in src/wl/transform/, built after
+scores, track_record,          every refresh
+selection, ...
       │
-      ▼
-exports/valuation.json         read by the dashboard;  wl mcp: the same marts for Claude
-exports/financials.json
+      ├──▶ wl mcp              the marts for Claude
+      ├──▶ wl round            research rounds: scope, data briefs, checks, the dashboard's data
+      └──▶ wl export           exports/valuation.json, exports/financials.json
 ```
 
-1. **Refresh** (`wl refresh`) fetches FX, prices, financials, filings and announcements,
-   insider trades and results dates company by company. If one company fails, it is reported
-   and the others still load. Financials are replaced in full for each company, since the
-   sources return full history; a company's upcoming dates are replaced too, while past ones
+1. **Refresh** (`wl refresh`) fetches the public sources, most of them company by company, and
+   loads your own files. If one company fails, it is reported and the others still load.
+   Financials are replaced in full for each company, since the sources return full history; a
+   company's upcoming dates are replaced too, while past ones
    stay as the record of when it reported. Everything else is upserted, and only Form 4s not
    stored yet are fetched.
 2. **Marts** (`wl build`, also run by `refresh` and `export`). SQLMesh builds the views in the
@@ -57,9 +59,12 @@ exports/financials.json
    (`interim_ttm`), and keep the latest fiscal year otherwise. `price_stats` holds the latest close and the 52-week range.
    `valuation` joins `fin_ttm` to the latest price, converting between quote and reporting
    currency with ECB rates.
-3. **Export** (`wl export`) writes the marts out under the column names the dashboard expects.
-4. **Ask** (`wl mcp`) serves the marts to Claude over MCP; see
+3. **Ask** (`wl mcp`) serves the marts to Claude over MCP; see
    [Ask Claude about your watchlist](#ask-claude-about-your-watchlist).
+4. **Research** (`wl round`) runs a research round on the same marts; see
+   [Research rounds](#research-rounds).
+5. **Export** (`wl export`) writes valuation and financials to two JSON files for other programs;
+   see [Outputs](#outputs).
 
 ## Your watchlist
 
@@ -431,12 +436,28 @@ kept in `selection_log`.
 
 ### Research rounds
 
-The company pages, notes and readings behind all this come from research rounds: every week or
-two, agents review the companies with something new, other agents check each figure against its
-source, and the result goes to a dashboard and to Notion. The `wl round` commands prepare a
-round, check what the agents wrote and publish it; [`docs/research-round/`](docs/research-round/README.md)
-is the guide, with the briefs the agents get. The pages themselves are private and live outside
-this repository, in the folder `WL_WORKSPACE_DIR` names.
+The company pages, notes and industry readings behind all this come from research rounds: every
+week or two, Claude's agents review the companies with something new, other agents check the
+figures against their sources, and the result goes to a dashboard and to Notion. A Claude session
+coordinates; the `wl round` commands choose the work, hand out the data and judge what came back:
+
+| Step | Commands |
+|---|---|
+| Prepare | `start` backs up the pages and notes, `scope` decides which companies need a full review and why, `data-briefs` writes each one's figures for its agent |
+| Check | `check` runs every check of the round, `pages`, `intros` and `industries` one each |
+| Verify | `claims` takes the figures out of the new texts, `verdicts` holds the round open until the verifiers have judged a sample of them |
+| Renew | `retire-pages` files the pages of companies that left the list |
+| Publish | `notion` writes the pages for Notion, `dashboard` builds and publishes the dashboard |
+
+[`docs/research-round/`](docs/research-round/README.md) is the guide, step by step, with the briefs
+the agents get. The dashboard's page is in `ui/dashboard/`; it lives in a Claude artifact, which
+only Claude's tools can write.
+
+The pages themselves are private and no part of this repository. They live in a workspace, the
+folder `WL_WORKSPACE_DIR` names (by default the one above this checkout), with your event notes,
+the round folders and the dashboard's own words on your companies. Everything else in this README
+works without one. Before you commit to a public copy, `wl round names` looks for the names of
+your companies in the uncommitted changes.
 
 ### Track record
 
@@ -482,6 +503,9 @@ weights should not change on them.
 
 ## Outputs
 
+`wl export` writes two files for a page or program of your own; the research dashboard does not
+read them (`wl round dashboard build` makes its data).
+
 **`exports/valuation.json`**, one row per company: latest price and date, 52-week low, high and
 position in the range, market cap (bn, quote currency), P/E, EV/EBITDA, FCF yield, net
 debt/EBITDA, operating margin, whether any debt was tagged (`debt_reported`), and the basis of
@@ -515,7 +539,7 @@ like "which companies have net cash and trade below 10× EV/EBITDA?".
 | `reconcile` | compare a broker's trades, holdings and watchlist (read through its own connector) with yours; changes nothing |
 | `financials` | one company's annual figures in millions of its reporting currency, plus the TTM figures `valuation` uses |
 | `prices` | daily closes and volumes for the last N days (a year by default) |
-| `gaps` | figures missing from each company's latest fiscal year, or a year out of date |
+| `gaps` | figures missing from each company's latest fiscal year, a year out of date, or a market cap far from the data source's |
 | `describe` | the tables and views, their grain, units and columns |
 | `query` | one read-only DuckDB `SELECT`, at most 500 rows |
 | `chart` | a `SELECT` plus a Vega-Lite spec: draws any chart from the query's rows |
@@ -634,7 +658,9 @@ views and gets the same results as text.
 
 Every read opens its own read-only connection and closes it again, so `just refresh` in a
 terminal still works while Claude is connected. `query` runs on a connection that cannot write
-or open files. Only `refresh` and the four list tools change anything; Claude Code asks before running them.
+or open files. Only `refresh`, the list tools (`add_company`, `update_company`, `remove_company`,
+`retire_company`, `reinstate_company`) and the trade tools (`add_trade`, `add_trades`,
+`remove_trade`) change anything; Claude Code asks before running them.
 
 For Claude Desktop, add this to `claude_desktop_config.json` (Settings → Developer → Edit
 Config), then quit and reopen the app. `--directory` makes the repo the working directory, so
@@ -665,11 +691,12 @@ just sync                   # Python 3.13 + dependencies from uv.lock, and ui/ f
 just ui                     # build the chart views Claude Desktop shows
 uv run wl companies         # what is tracked and where each company's data comes from
 just resolve-ids            # print missing LEIs (needed for ESEF filings), paste into watchlist.yaml
-just refresh                # fx, prices, financials, filings, insiders → data/watchlist.duckdb
-just export                 # exports/valuation.json, exports/financials.json
+just refresh                # every source and your own files → data/watchlist.duckdb
+uv run wl status            # how fresh each table is
 ```
 
-`just refresh prices` (or `fx`, `financials`, `filings`, `insiders`) runs one job. Explore the data with
+Then open the repo in Claude Code and ask about your list. `just refresh prices` runs one job
+(`wl refresh --help` lists them). Explore the data with
 `duckdb data/watchlist.duckdb` and `SELECT * FROM valuation`.
 
 To refresh every day on a Mac, `just schedule` installs two launchd jobs that run from this
@@ -697,25 +724,42 @@ A Mac asleep at the hour runs the job when it wakes. To wake it for the refresh,
 close, with how many companies on the list have it.
 
 With Docker: `docker compose run --rm refresh`, then `docker compose run --rm export`. The
-watchlist is not baked into the image; compose mounts your `watchlist.yaml`. The same image runs
-on a Mac and on a VPS.
+watchlist is not baked into the image; compose mounts your `watchlist.yaml` and `financials/`, not
+your other files (research notes, industries, trades, candidates). The same image runs on a Mac
+and on a VPS.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `wl refresh [all\|fx\|prices\|financials\|statements\|filings\|insiders\|calendar\|research\|trades\|history\|industries\|candidates\|peers\|benchmarks]` | fetch data (`statements` Yahoo's quarterly income statements for companies without 10-Qs, `research`, `trades`, `industries` and `candidates` (with `selection.yaml`) reload your files, `history` ten years of monthly closes (also of the peers and the benchmark index), `peers` Yahoo's figures for the peers, `benchmarks` the aggregated industry averages), then rebuild the marts |
-| `wl export` | write the dashboard JSON files |
+| `wl refresh [all\|<job>]` | fetch data and load your files (every job, or one of those below), then rebuild the marts |
+| `wl refresh prices --stale` | the late pass: prices again for the companies without the last weekday's close; nothing rebuilt when every close is in |
+| `wl status` | each raw table's newest fetch, and the newest close with how many companies have it |
+| `wl build` | create or update the marts; `refresh` and `export` do it too |
+| `wl export` | write the two JSON files of [Outputs](#outputs) |
 | `wl mcp` | serve the data to Claude over MCP (stdio) |
-| `wl gaps` | concepts missing from each company's latest fiscal year, and years out of date |
+| `wl gaps` | concepts missing from each company's latest fiscal year, years out of date, and market caps far from the data source's |
 | `wl companies` | list companies with their identifiers and sources |
 | `wl resolve-ids` | look up missing LEIs on GLEIF for ESEF companies |
 | `wl unmapped <slug>` | the company's most frequent tags that `concepts.py` does not map yet |
-| `wl refresh prices --stale` | the late pass: prices again for the companies without the last weekday's close; nothing rebuilt when every close is in |
 | `wl select [--apply]` | what would join or leave the watchlist, and why; `--apply` does it when `selection.yaml` allows it |
 | `wl retire <slug> --reason "..."`, `wl reinstate <slug>` | take a company off the list but keep its record, or bring it back |
-| `wl round start\|scope\|data-briefs\|check\|claims\|verdicts\|...` | the steps of a [research round](docs/research-round/README.md); `wl round --help` lists them |
-| `wl status` | each raw table's newest fetch, and the newest close with how many companies have it |
+| `wl buyable <slug> [--no]` | say that your broker offers a company now, or that it does not |
+| `wl round <command>` | the steps of a [research round](#research-rounds); `wl round --help` lists them |
+
+The refresh jobs:
+
+| Job | What it fetches or loads |
+|---|---|
+| `fx`, `prices` | ECB rates; daily closes |
+| `financials` | annual figures and 10-Qs, with what you typed into `financials/` |
+| `statements` | Yahoo's quarterly income statements, for companies without 10-Qs |
+| `estimates`, `shorts` | analysts' estimates and results surprises; short interest of US listings |
+| `filings`, `insiders`, `calendar` | filings and announcements; insider trades; results and dividend dates |
+| `trials` | clinical trials of companies with a `trials_sponsor` |
+| `history` | ten years of monthly closes, also of the peers and the benchmark index |
+| `peers`, `benchmarks`, `series` | Yahoo's figures for the peers; the aggregated industry averages; the market series industries move with |
+| `research`, `trades`, `industries`, `candidates` | your own files, without the network, `candidates` with `selection.yaml` |
 
 ## Configuration
 
@@ -762,6 +806,10 @@ Settings come from environment variables or `.env`, all prefixed `WL_`:
 | Monthly closes and splits | Yahoo via yfinance (`yahoo` extra): each month's last daily close | any company with a Yahoo symbol, ten years back | none; unofficial, personal use |
 | Quarterly income statements | Yahoo via yfinance (`yahoo` extra): revenue, operating income, net income and D&A, per quarter and fiscal year | companies that file no 10-Qs; used only where Yahoo's fiscal year agrees with the annual report | none; unofficial, personal use |
 | Peer figures | Yahoo via yfinance (`yahoo` extra): raw amounts only | any listed company with a Yahoo symbol | none; unofficial, personal use |
+| Estimates and surprises | Yahoo via yfinance (`yahoo` extra): consensus EPS and revenue, a snapshot per day | companies analysts cover | none; unofficial, personal use |
+| Short interest | Yahoo via yfinance (`yahoo` extra), per settlement date | US listings | none; unofficial, personal use |
+| Clinical trials | ClinicalTrials.gov API, by the lead sponsor's name | companies with a `trials_sponsor` | none |
+| Sector series | Yahoo via yfinance (`yahoo` extra): daily closes of futures and funds | the symbols under `series:` in your industry files | none; unofficial, personal use |
 | Industry averages | Aswath Damodaran, NYU Stern: regional industry tables (`benchmarks` extra) | about 95 industries in 8 regions, yearly | none; credit requested |
 | Industries | `industries/<key>.yaml`, written by you | the industries you define | none |
 | Research notes | `research/<slug>.yaml`, written by you | any company you keep notes on | none |
@@ -798,13 +846,17 @@ src/wl/
   transform/            SQLMesh project: models/ (the marts) and external_models.yaml
   marts.py              builds the marts with SQLMesh
   pipeline.py           refresh jobs and their wiring; one company failing never stops the rest
-  export.py             dashboard JSON
-  mcp_server.py         MCP tools: read the marts, look up and change the list, refresh
+  export.py             the two JSON files of `wl export`
+  mcp_server.py         MCP tools: read the marts, change the list and the trades, refresh
+  reconcile.py          compares a broker's records with your trades and list
+  signal_sources.py     picks each company's filings and insider source
+  trades_file.py        edits trades.yaml in place
   live.py               list changes that fetch, publish, and roll back on failure
   selection.py          reads the selection's plan from the marts and carries it out
   watchlist_file.py     edits watchlist.yaml in place, keeping its comments and layout
-  rounds/               the research round: scope, data briefs, checks, claims, dashboard data
-    cli.py              the `wl round` commands, in the order of the guide
+  rounds/               the research round: scope, data briefs, checks, claims, Notion export
+    cli.py              the `wl round` commands
+    dashboard/          the dashboard's data files and their publishing
   cli.py                `wl` command
   ui/                   the built chart views (gitignored; `just ui` writes them)
 docs/research-round/    how a research round runs, and the briefs its agents get
@@ -858,6 +910,8 @@ changing the data:
   provider, trailing twelve months from 10-Qs, and SQLMesh models in place of the SQL views.
 - **Milestone 4 (done):** an MCP server (`wl mcp`) so Claude can read the marts, keep the
   watchlist up to date, and run a refresh.
+- **Since then:** the decision score and its track record, the list that renews itself, and the
+  research rounds.
 - **Next:** milestone 3, Dagster webserver and daemon for scheduling, and making DuckLake
   storage work (the raw tables' primary keys and upserts need replacing).
 
@@ -885,9 +939,11 @@ and the price providers. What remains worth knowing:
   `concepts.py`; tags under a company's own prefix that many filers share can be mapped with
   `ANY_TAXONOMY`.
 - **Share counts**: most ESEF filers tag diluted EPS but not the share count, so
-  `fin_annual` derives it as net income / diluted EPS. Market caps use the diluted weighted
-  average of the latest quarter for 10-Q filers and of the last annual report for everyone
-  else, so they are approximate after buybacks or issuance.
+  `fin_annual` derives it as net income / diluted EPS. Market caps use the weighted average of
+  basic shares (diluted where no basic count is filed) of the latest quarter for 10-Q filers
+  and of the last annual report for everyone else, raised to the count on a newer filing's
+  cover page when that is larger. They are approximate after buybacks or issuance;
+  `just gaps` marks one more than 25% from Yahoo's.
 - **Debt**: companies without borrowings usually tag no debt at all. The valuation counts
   missing debt as zero once cash is reported and exports `debt_reported` so the dashboard
   can mark it; `just gaps` still lists it. Lease liabilities are not counted as debt.
@@ -938,7 +994,7 @@ and the price providers. What remains worth knowing:
   Nordic insider notices carry no amounts in the list, only a link. Issuers file the same kind
   of news under different exchange categories, so filings are classified loosely. Not covered
   yet, as no free bulk export was found: Dutch (AFM) insiders and announcements, German
-  announcements, and short interest. The HTTP client trusts the OS certificate store, which
+  announcements, and short interest outside the US. The HTTP client trusts the OS certificate store, which
   BaFin's certificate chain needs.
 - **User-Agent**: the SEC asks for a name and email (`WL_SEC_USER_AGENT`); only SEC hosts get
   it. Every other source sees just "watchlist-data (personal research)".
