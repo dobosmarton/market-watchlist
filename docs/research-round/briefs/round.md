@@ -1,7 +1,7 @@
 # Brief: update the research pages of a round
 
 > Coordinator: fill in `<round>` (the round date, YYYY-MM-DD), `<workspace>` (the folder with the
-> pages) and `<repo>` (this checkout) as absolute paths before you send this. Replace
+> pages), `<repo>` (this checkout) and `<private>` (its private files) as absolute paths before you send this. Replace
 > "Where to spend the time" with the part of `wl round scope-brief <round>` above
 > "Coordinator only", and add what only a person knows.
 
@@ -80,7 +80,7 @@ in short interest, trial changes and series moves.
    Start the "Effect on assessment" cell with the same word you use in step 5 (Strengthened,
    Weakened, Mixed or Unchanged).
 5. The research notes file
-   `<repo>/research/<slug>.yaml`
+   `<private>/research/<slug>.yaml`
    (its format is explained in `research.example/acme.yaml` in the same folder). Edit it in
    place and keep its layout:
    - append one review dated <round> at the end of `reviews`: `change` is what this round
@@ -145,7 +145,7 @@ in short interest, trial changes and series moves.
    - Keep the thesis unless the evidence changed what has to be true; if you change it, say so
      in the review's note.
    - Check the file still loads:
-     `uv run --directory <repo> python -c "from pathlib import Path; from wl.sources.research import parse_note; parse_note('<slug>', Path('research/<slug>.yaml')); print('ok')"`
+     `uv run --directory <repo> python -c "from pathlib import Path; from wl.sources.research import parse_note; parse_note('<slug>', Path('<private>/research/<slug>.yaml')); print('ok')"`
      and fix anything it reports. It names the review or check that breaks a rule above
      (grounds, `added`).
 6. The event notes file `<workspace>/event_notes/<slug>.yaml`

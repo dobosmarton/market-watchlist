@@ -4,15 +4,19 @@ services:
     build: .
     command: ["refresh", "all"]
     env_file: .env
+    environment:
+      WL_PRIVATE_DIR: /app # where the private files are mounted, wherever they are outside
     volumes:
-      - ./watchlist.yaml:/app/watchlist.yaml:ro
-      - ./financials:/app/financials:ro
+      - ${WL_PRIVATE_DIR:-.}/watchlist.yaml:/app/watchlist.yaml:ro
+      - ${WL_PRIVATE_DIR:-.}/financials:/app/financials:ro
       - ./data:/data
       - ./exports:/exports
   export:
     build: .
     command: ["export"]
     env_file: .env
+    environment:
+      WL_PRIVATE_DIR: /app
     volumes:
       - ./data:/data
       - ./exports:/exports

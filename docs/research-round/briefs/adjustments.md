@@ -1,13 +1,13 @@
 # Brief: type our companies' one-off gains as `adjustments:`
 
-> Coordinator: fill in `<repo>`, and name the companies. Our companies' EBITDA is operating profit plus D&A plus write-downs,
+> Coordinator: fill in `<repo>` and `<private>`, and name the companies. Our companies' EBITDA is operating profit plus D&A plus write-downs,
 > taken from their filings. A one-off gain inside operating profit (a business sold, a
 > bargain purchase) inflates it and no filing tags it, so it is typed by hand and the app
 > takes it off that year's EBITDA. The peers' typed figures do the same (peer-check.md).
 
 You check your assigned companies' **latest two fiscal years** and type what you find under
 `adjustments:` in
-`<repo>/financials/<slug>.yaml`.
+`<private>/financials/<slug>.yaml`.
 The format is documented in
 `<repo>/financials.example/sap.yaml`
 (the comment on `adjustments:`). Read it first.
@@ -60,8 +60,8 @@ uv run python -c "
 from pathlib import Path
 from wl.config import load_watchlist
 from wl.sources.manual import parse_report
-company = load_watchlist(Path('watchlist.yaml')).get('<slug>')
-for f in parse_report(company, Path('financials/<slug>.yaml')):
+company = load_watchlist(Path('<private>/watchlist.yaml')).get('<slug>')
+for f in parse_report(company, Path('<private>/financials/<slug>.yaml')):
     if f.tag == 'one_off_gains': print(f.period_end, f.value)"
 ```
 

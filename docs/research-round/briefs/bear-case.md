@@ -20,7 +20,7 @@ The coordinator gives you:
   `WL_INDUSTRIES_DIR=<folder>` when the copy has its own industry files), or `live` for the
   owner's live store, which needs none.
 - `research_file`: the company's research notes, the file you add to. For the live store it is
-  `<repo>/research/<slug>.yaml`.
+  `<private>/research/<slug>.yaml`.
 - `repo`: the watchlist-data checkout whose code reads the store, by default
   `<repo>`.
 - `bear_cases_dir`: the folder for your review, by default
@@ -131,7 +131,7 @@ Two more sources for what changed between the two days:
 
 - the industry file (`<industry>` is `score.industry.industry`): its peers, their typed report
   figures and the industry readings. For the live store it is
-  `<repo>/industries/<industry>.yaml`;
+  `<private>/industries/<industry>.yaml`;
   for a store copy, read the file the copy was built from (the live file unless `store_env`
   sets `WL_INDUSTRIES_DIR`). `ls -l` on it gives the day it last changed. The peers' typed
   figures as the store holds them are in `raw_peers` (`fetched_at` says when it read them);

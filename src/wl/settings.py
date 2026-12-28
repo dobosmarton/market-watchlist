@@ -3,10 +3,22 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+
+def _private(name: str) -> Callable[[dict[str, object]], Path]:
+    """Place a file or folder in `private_dir`, for when its own setting names no other place."""
+
+    def place(validated: dict[str, object]) -> Path:
+        return Path(str(validated["private_dir"])) / name
+
+    return place
 
 
 class Settings(BaseSettings):
@@ -14,13 +26,20 @@ class Settings(BaseSettings):
 
     data_dir: Path = Path("data")
     export_dir: Path = Path("exports")
-    watchlist_path: Path = Path("watchlist.yaml")
-    manual_dir: Path = Path("financials")
-    research_dir: Path = Path("research")  # our notes per company (research/<slug>.yaml)
-    trades_path: Path = Path("trades.yaml")  # our own share trades (see trades.example.yaml)
-    industries_dir: Path = Path("industries")  # industry files (industries/<key>.yaml)
-    candidates_dir: Path = Path("candidates")  # companies looked at for a place on the list
-    selection_path: Path = Path("selection.yaml")  # the owner's controls over the selection
+
+    # the owner's own files, which this public repo ignores: all in one folder, so that they can
+    # live in a private repo of their own (the fields below are placed in it)
+    private_dir: Path = Path()
+    watchlist_path: Path = Field(default_factory=_private("watchlist.yaml"))
+    trades_path: Path = Field(default_factory=_private("trades.yaml"))  # our own share trades
+    # the owner's controls over the selection
+    selection_path: Path = Field(default_factory=_private("selection.yaml"))
+    manual_dir: Path = Field(default_factory=_private("financials"))
+    research_dir: Path = Field(default_factory=_private("research"))  # our notes per company
+    industries_dir: Path = Field(default_factory=_private("industries"))
+    # companies looked at for a place on the list
+    candidates_dir: Path = Field(default_factory=_private("candidates"))
+
     workspace_dir: Path = Path("..")  # the company pages and research rounds (see wl.rounds)
     dashboard_dir: Path = Path("ui/dashboard")  # the page `wl round dashboard` publishes
     storage: Literal["duckdb", "ducklake"] = "duckdb"

@@ -82,13 +82,7 @@ def settings(tmp_path: Path) -> Settings:
     return Settings(
         data_dir=tmp_path / "data",
         export_dir=tmp_path / "exports",
-        manual_dir=tmp_path / "financials",
-        watchlist_path=tmp_path / "watchlist.yaml",  # never the real list
-        trades_path=tmp_path / "trades.yaml",
-        candidates_dir=tmp_path / "candidates",
-        selection_path=tmp_path / "selection.yaml",
-        research_dir=tmp_path / "research",
-        industries_dir=tmp_path / "industries",
+        private_dir=tmp_path,  # never the real list, notes or trades
         workspace_dir=tmp_path / "workspace",
         dashboard_dir=tmp_path / "dashboard",
         sec_user_agent="wl-tests test@example.com",

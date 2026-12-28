@@ -1,6 +1,6 @@
 # Brief: the second opinion on a company that would join or leave the watchlist
 
-> Coordinator: fill in `<workspace>` and `<repo>`. One fresh agent per case, none of which wrote the look, the page or the review it
+> Coordinator: fill in `<workspace>`, `<repo>` and `<private>`. One fresh agent per case, none of which wrote the look, the page or the review it
 > judges (README steps 6 and 11). Name the case, `promote` or `exit`, and give the values under
 > "What you get".
 
@@ -11,9 +11,8 @@ say whether the decision survives it.
 ## What you get
 
 - `case`: `promote` (a candidate would join) or `exit` (a company would leave);
-- `file`: `watchlist-data/candidates/<slug>.yaml` for a promote,
-  `watchlist-data/research/<slug>.yaml` for an exit, where
-  `watchlist-data/` is `<repo>`;
+- `file`: `<private>/candidates/<slug>.yaml` for a promote,
+  `<private>/research/<slug>.yaml` for an exit;
 - `today`, as YYYY-MM-DD.
 
 The list serves long-term value investing: sound businesses, held for years, bought below what
@@ -65,8 +64,8 @@ Then check that the file still loads, in
 `<repo>`:
 
 ```sh
-uv run python -c "from pathlib import Path; from wl.sources.candidates import load_entry; load_entry(Path('candidates'), '<slug>'); print('ok')"   # promote
-uv run python -c "from pathlib import Path; from wl.sources.research import parse_note; parse_note('<slug>', Path('research/<slug>.yaml')); print('ok')"   # exit
+uv run python -c "from pathlib import Path; from wl.sources.candidates import load_entry; load_entry(Path('<private>/candidates'), '<slug>'); print('ok')"   # promote
+uv run python -c "from pathlib import Path; from wl.sources.research import parse_note; parse_note('<slug>', Path('<private>/research/<slug>.yaml')); print('ok')"   # exit
 ```
 
 Change nothing else in the file and no other file: a claim that is wrong goes into your note.

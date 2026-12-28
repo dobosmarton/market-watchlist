@@ -1,6 +1,6 @@
 # Brief: define industries, peers and industry trends for the decision score
 
-> Coordinator: fill in `<workspace>` and `<repo>`, and name the industries. Each quarter the research round revisits the readings (step 3
+> Coordinator: fill in `<workspace>`, `<repo>` and `<private>`, and name the industries. Each quarter the research round revisits the readings (step 3
 > below) and checks the peer lists.
 
 The watchlist gets a decision score per company. Two of its parts need what you write here:
@@ -8,7 +8,7 @@ The watchlist gets a decision score per company. Two of its parts need what you 
 the **industry's outlook**, read twice and kept apart: the **long-term trend** (5-10 years)
 and the **hype cycle** (the market's mood over months). You write one industry file per
 narrow industry, in
-`<repo>/industries/<key>.yaml`.
+`<private>/industries/<key>.yaml`.
 
 Read first:
 - the format, with every field explained:
@@ -16,7 +16,7 @@ Read first:
 - each assigned company's research page
   `<workspace>/companies/<slug>.md` (business, thesis,
   latest research update) and its research notes
-  `<repo>/research/<slug>.yaml`.
+  `<private>/research/<slug>.yaml`.
 
 ## 1. The industry
 
@@ -150,7 +150,7 @@ from datetime import date
 from pathlib import Path
 from wl.sources.industries import parse_industry
 from wl.sources.yahoo_figures import fetch_figures
-f = parse_industry(Path('<repo>/industries/<key>.yaml'))
+f = parse_industry(Path('<private>/industries/<key>.yaml'))
 print(f.industry.key, f.industry.metric, [m.slug for m in f.members])
 for p in f.peers:
     try:

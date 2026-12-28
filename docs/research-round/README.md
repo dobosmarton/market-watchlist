@@ -21,8 +21,9 @@ in the workspace, the folder `WL_WORKSPACE_DIR` names (by default the one above 
 | `notion_manifest.json` | the addresses of the Notion pages |
 | `dashboard/` | `glossary.html`, the glossary's entries about particular companies, and `published.json`, what the live dashboard holds |
 
-Research notes, industry files, candidates and trades stay beside the code, as in the
-repository's README.
+Research notes, industry files, candidates, the list and the trades are in the folder
+`WL_PRIVATE_DIR` names (by default this checkout), as in the repository's README. The briefs call
+that folder `<private>`, this checkout `<repo>` and the workspace `<workspace>`.
 
 `wl round start` creates `rounds/<date>/`, and each step writes its files there for the later
 steps and the next round:

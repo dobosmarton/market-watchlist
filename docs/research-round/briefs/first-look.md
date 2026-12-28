@@ -1,6 +1,6 @@
 # Brief: a first look at a candidate for the watchlist
 
-> Coordinator: fill in `<workspace>` and `<repo>`. One agent per shortlisted company (README step 11), at most five a round. Give
+> Coordinator: fill in `<workspace>`, `<repo>` and `<private>`. One agent per shortlisted company (README step 11), at most five a round. Give
 > each the values under "What you get". The second opinion follows with
 > `second-opinion.md`, by an agent that wrote no look.
 
@@ -20,9 +20,9 @@ business is not.
 - `screen`: its multiple, its peers' median, its market cap and the industry's readings;
 - `today`, as YYYY-MM-DD.
 
-Read `watchlist-data/candidates.example/widget-ag.yaml` (the format, every field explained) and
-`watchlist-data/industries/<industry>.yaml` (its peers and the industry's readings), where
-`watchlist-data/` is `<repo>`. If `candidates/<slug>.yaml` exists there,
+Read `<repo>/candidates.example/widget-ag.yaml` (the format, every field explained) and
+`<private>/industries/<industry>.yaml` (its peers and the industry's readings).
+If `<private>/candidates/<slug>.yaml` exists,
 read its earlier looks: say what changed since.
 
 ## What to find out
@@ -48,9 +48,9 @@ one-off is a `drop`.
 
 ## What you write
 
-One file, `<repo>/candidates/<slug>.yaml`,
+One file, `<private>/candidates/<slug>.yaml`,
 where `<slug>` is its ticker in lower case, letters, digits and dashes (the slugs in
-`watchlist.yaml` show the style; pick another when that one is taken there). A file that
+`<private>/watchlist.yaml` show the style; pick another when that one is taken there). A file that
 exists gets one more look at the end of `looks`.
 
 - `buyable`: as given; leave the line out when it is `unknown`. A company the owner cannot buy yet
@@ -71,7 +71,7 @@ exists gets one more look at the end of `looks`.
 - `entry`, for a promote: the full watchlist entry. Find the ISIN, CIK, LEI and fiscal year end
   with the watchlist server's `lookup_company` tool (without it, from the company's own filings,
   the SEC's company list and search.gleif.org), and copy the form of an entry of the same
-  market from `watchlist-data/watchlist.yaml`. `sources.financials` is `sec` for a company that
+  market from `<private>/watchlist.yaml`. `sources.financials` is `sec` for a company that
   files annual reports with the SEC, `esef` for an EU, EEA or UK issuer
   whose reports are on filings.xbrl.org, `manual` for a German one or any other.
 
@@ -79,7 +79,7 @@ Leave out `second`: another agent writes it. Then check that the file loads, in
 `<repo>`:
 
 ```sh
-uv run python -c "from pathlib import Path; from wl.sources.candidates import load_entry; print(load_entry(Path('candidates'), '<slug>'))"
+uv run python -c "from pathlib import Path; from wl.sources.candidates import load_entry; print(load_entry(Path('<private>/candidates'), '<slug>'))"
 ```
 
 It prints the entry, or, for a `watch` or `drop` without one, ends in a traceback whose last line says `no watchlist entry`: that is a pass.

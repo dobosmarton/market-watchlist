@@ -69,6 +69,8 @@ selection, ...
 ## Your watchlist
 
 The companies live in `watchlist.yaml`, which is gitignored so everyone keeps their own list.
+So do all your own files below; see [Where your files live](#where-your-files-live) to keep them
+in a private repository instead.
 Start from the example, which has a few well-known companies and uses every source once:
 
 ```sh
@@ -104,6 +106,20 @@ One-off gains inside operating profit (a business sold, a bargain purchase) infl
 and no filing tags them. Type them under `adjustments:` in `financials/<slug>.yaml` (a file
 may give only these), with a note on what each is; that year's EBITDA leaves them out, as
 the peers' typed figures do.
+
+### Where your files live
+
+`watchlist.yaml`, `trades.yaml`, `selection.yaml` and the folders `financials/`, `research/`,
+`industries/` and `candidates/` are yours alone, and git ignores them here, so it keeps no history
+of them either. To give them one, move them together into a folder of a private repository, and
+name it in `.env`:
+
+```sh
+WL_PRIVATE_DIR=../my-watchlist
+```
+
+Every command, the MCP server and Docker then read and write them there. The database (`data/`)
+and `.env` stay here. Restart Claude after the change, since it keeps its server running.
 
 ### Research notes
 
@@ -771,6 +787,7 @@ Settings come from environment variables or `.env`, all prefixed `WL_`:
 | `WL_TWELVEDATA_API_KEY` | unset | needed for US prices; without it those companies are skipped |
 | `WL_STORAGE` | `duckdb` | `ducklake` (SQLite catalog with Parquet files) does not work yet, see below |
 | `WL_DATA_DIR`, `WL_EXPORT_DIR` | `data`, `exports` | |
+| `WL_PRIVATE_DIR` | `.` | the folder of all your own files: the list, trades, notes and the rest ([where they live](#where-your-files-live)). A setting below moves one of them alone |
 | `WL_WATCHLIST_PATH` | `watchlist.yaml` | |
 | `WL_MANUAL_DIR` | `financials` | hand-entered figures (`financials: manual`, or years a filer's filings lack) |
 | `WL_RESEARCH_DIR` | `research` | your research notes, one `<slug>.yaml` per company |

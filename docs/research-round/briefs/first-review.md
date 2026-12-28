@@ -1,7 +1,7 @@
 # Brief: first research page for a company new on the watchlist
 
 > Coordinator: fill in `<round>` (the round date, YYYY-MM-DD), `<workspace>` (the folder with the
-> pages) and `<repo>` (this checkout) as absolute paths before you send this.
+> pages), `<repo>` (this checkout) and `<private>` (its private files) as absolute paths before you send this.
 > Name two model pages too: the latest first page, and a mature one. One agent takes one or a
 > few companies.
 >
@@ -14,7 +14,7 @@
 > Notion export stops on a page without an address).
 
 You are writing the first research page for a company that was just added to a personal stock
-watchlist. The workspace is `<workspace>`, and `watchlist-data/` below is `<repo>`. Today is
+watchlist. The workspace is `<workspace>`. Today is
 `<round>`. The snapshot close is the latest one in the owner's price data; the data brief names
 it.
 
@@ -23,7 +23,7 @@ Read first, in full:
 - the latest first page the coordinator names (`companies/<model>.md`): your model for the first
   update, the first two evidence-log rows, and the research and event notes files beside it;
 - the mature page the coordinator names, for tone and the level of detail of a quarter's review;
-- `watchlist-data/research.example/acme.yaml` (the research file format) and the header of any
+- `<repo>/research.example/acme.yaml` (the research file format) and the header of any
   file in `event_notes/` (the event notes format).
 
 For each company you also get a data brief from the owner's price pipeline (watchlist-data):
@@ -100,7 +100,7 @@ Exactly these sections, in this order (copy the fixed texts word for word):
 
 Do not add a "Market data snapshot" section.
 
-### 2. The research notes file `watchlist-data/research/<slug>.yaml`
+### 2. The research notes file `<private>/research/<slug>.yaml`
 
 New file, in the layout of the model's (its three comment lines,
 adapted: "Research notes: <name> (<TICKER>). The format is explained in
@@ -126,7 +126,7 @@ research.example/acme.yaml." and "Started on <round> with the company's first pa
   regulatory decision, dividend), dated after `<round>`; `confirmed: true` only for a date
   the company announced, with its `source_url`.
 - Check it loads: from `<repo>` run
-  `uv run python -c "from pathlib import Path; from wl.sources.research import parse_note; parse_note('<slug>', Path('research/<slug>.yaml')); print('ok')"`
+  `uv run python -c "from pathlib import Path; from wl.sources.research import parse_note; parse_note('<slug>', Path('<private>/research/<slug>.yaml')); print('ok')"`
   and fix anything it reports.
 
 ### 3. The event notes file `event_notes/<slug>.yaml`

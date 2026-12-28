@@ -1,12 +1,12 @@
 # Brief: type peers' reported figures into the industry files
 
-> Coordinator: fill in `<repo>`, and name the industry files. The data source's EBITDA follows
+> Coordinator: fill in `<repo>` and `<private>`, and name the industry files. The data source's EBITDA follows
 > other definitions for many companies, so peer multiples built on it can be far off. Once three
 > peers in an industry carry figures from their own annual reports, the app compares the industry
 > on those instead, and values our company on its own report the same way.
 
 You add a `reported:` block to every peer that is not excluded, in your assigned files in
-`<repo>/industries/<key>.yaml`.
+`<private>/industries/<key>.yaml`.
 The block is documented in
 `<repo>/industries.example/widgets-eu.yaml`
 (the peer "Gadget plc"). Read it first. Change nothing else in the files.
@@ -75,7 +75,7 @@ From `<repo>`:
 uv run python -c "
 from pathlib import Path
 from wl.sources.industries import parse_industry
-f = parse_industry(Path('<repo>/industries/<key>.yaml'))
+f = parse_industry(Path('<private>/industries/<key>.yaml'))
 for p in f.peers:
     print(p.symbol, p.excluded or '', p.rep_period_end, p.rep_ccy, p.rep_ebitda, p.rep_net_income, p.rep_cash, p.rep_debt, p.rep_short_term_investments, p.rep_one_off_gains)"
 ```

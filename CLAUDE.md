@@ -163,5 +163,9 @@
   come from `wl.rounds.dashboard`. Words about a particular company (glossary entries, source
   hosts) go in the workspace's own files, never here.
 - Run `wl round names` before a commit: this repo is public and the watchlist is not.
+- The owner's own files (the list, trades, `selection.yaml`, `financials/`, `research/`,
+  `industries/`, `candidates/`) are in the folder `WL_PRIVATE_DIR` names, by default this
+  checkout. Read and write them where `Settings` says (`settings.research_dir` and so on), never
+  at a fixed path; a change to them is committed in that folder's own repo, never here.
 - Do not commit `.env`, `data/`, `exports/`, `financials/`, `research/`, `industries/`,
   `candidates/`, `selection.yaml` or `trades.yaml`.
