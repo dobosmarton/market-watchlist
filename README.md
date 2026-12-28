@@ -429,6 +429,15 @@ companies that did well grows with each weak one that leaves.
 `wl retire <slug> --reason "..."` and `wl reinstate <slug>` do the same by hand; every change is
 kept in `selection_log`.
 
+### Research rounds
+
+The company pages, notes and readings behind all this come from research rounds: every week or
+two, agents review the companies with something new, other agents check each figure against its
+source, and the result goes to a dashboard and to Notion. The `wl round` commands prepare a
+round, check what the agents wrote and publish it; [`docs/research-round/`](docs/research-round/README.md)
+is the guide, with the briefs the agents get. The pages themselves are private and live outside
+this repository, in the folder `WL_WORKSPACE_DIR` names.
+
 ### Track record
 
 Every refresh logs each company's score, verdict and part scores (`score_log`,
@@ -705,6 +714,7 @@ on a Mac and on a VPS.
 | `wl refresh prices --stale` | the late pass: prices again for the companies without the last weekday's close; nothing rebuilt when every close is in |
 | `wl select [--apply]` | what would join or leave the watchlist, and why; `--apply` does it when `selection.yaml` allows it |
 | `wl retire <slug> --reason "..."`, `wl reinstate <slug>` | take a company off the list but keep its record, or bring it back |
+| `wl round start\|scope\|data-briefs\|check\|claims\|verdicts\|...` | the steps of a [research round](docs/research-round/README.md); `wl round --help` lists them |
 | `wl status` | each raw table's newest fetch, and the newest close with how many companies have it |
 
 ## Configuration
@@ -726,6 +736,8 @@ Settings come from environment variables or `.env`, all prefixed `WL_`:
 | `WL_INDUSTRIES_DIR` | `industries` | industry files, one `<key>.yaml` per narrow industry |
 | `WL_CANDIDATES_DIR` | `candidates` | candidate files, one `<slug>.yaml` per company looked at |
 | `WL_SELECTION_PATH` | `selection.yaml` | your controls over the list that renews itself; without it nothing changes |
+| `WL_WORKSPACE_DIR` | `..` | the private folder of the research rounds: company pages, event notes, rounds |
+| `WL_DASHBOARD_DIR` | `ui/dashboard` | the page `wl round dashboard` publishes |
 | `WL_BENCHMARK_REFRESH_DAYS` | `30` | a region's aggregated industry averages are fetched again after this many days |
 | `WL_BENCHMARK_MAX_AGE_DAYS` | `400` | a region whose newest averages are older than this after a fetch is reported as failed (the new year's file did not come); its averages are kept |
 | `WL_BENCHMARK_INDEX` | `IWDA.AS` | the Yahoo symbol of the index fund (in EUR, dividends reinvested) the track record compares verdicts with |
@@ -791,13 +803,17 @@ src/wl/
   live.py               list changes that fetch, publish, and roll back on failure
   selection.py          reads the selection's plan from the marts and carries it out
   watchlist_file.py     edits watchlist.yaml in place, keeping its comments and layout
+  rounds/               the research round: scope, data briefs, checks, claims, dashboard data
+    cli.py              the `wl round` commands, in the order of the guide
   cli.py                `wl` command
   ui/                   the built chart views (gitignored; `just ui` writes them)
+docs/research-round/    how a research round runs, and the briefs its agents get
 tests/                  offline tests with recorded fixtures
 ui/                     chart views for Claude Desktop: React, TypeScript, Vega-Lite, Vite
   src/host.tsx          connects to the MCP host: tool result and theme
   src/components/       header, segmented control, Vega chart
   src/views/<view>/     per tool: schema.ts (zod), spec.ts (Vega-Lite specs, tested), the view
+  dashboard/            the research dashboard's page: plain HTML, CSS and scripts, no build
 ```
 
 ## Development

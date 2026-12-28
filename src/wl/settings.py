@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     industries_dir: Path = Path("industries")  # industry files (industries/<key>.yaml)
     candidates_dir: Path = Path("candidates")  # companies looked at for a place on the list
     selection_path: Path = Path("selection.yaml")  # the owner's controls over the selection
+    workspace_dir: Path = Path("..")  # the company pages and research rounds (see wl.rounds)
+    dashboard_dir: Path = Path("ui/dashboard")  # the page `wl round dashboard` publishes
     storage: Literal["duckdb", "ducklake"] = "duckdb"
 
     sec_user_agent: str = Field(

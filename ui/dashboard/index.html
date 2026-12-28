@@ -1,0 +1,750 @@
+<meta name="dash-one-writer">
+<meta name="dash-form" content="freeform">
+<link rel="stylesheet" href="styles.css">
+
+<div class="wrl">
+  <header class="wrl-head" id="overview">
+    <h1 class="wrl-title">Watchlist briefing</h1>
+    <p class="wrl-lede">After the research round of <b data-draw="last-round" data-source="research_log" data-field="date">—</b>: of <b data-draw="company-count" data-source="stance_now">—</b> companies, <b data-draw="n-strengthened" data-source="standing_counts" data-field="n" data-where="standing=strengthened">—</b> read stronger than at first review, <b data-draw="n-weakened" data-source="standing_counts" data-field="n" data-where="standing=weakened">—</b> weaker, <b data-draw="n-mixed" data-source="standing_counts" data-field="n" data-where="standing=mixed">—</b> mixed and <b data-draw="n-open" data-source="standing_counts" data-field="n" data-where="standing=open">—</b> still open. In this round <span data-draw="latest-moves" data-source="research_log">—</span></p>
+    <p class="wrl-caption">The signals come from our research notes and a quick screen of filed accounts. No valuation is finished yet, so read a company's breakdown before acting on its signal. Words with a dotted underline are explained when you point at or tap them.</p>
+    <nav class="wrl-nav" aria-label="Sections">
+      <button type="button" class="wrl-tab" data-page="brief" aria-current="page">Briefing</button>
+      <button type="button" class="wrl-tab" data-page="calendar">Calendar</button>
+      <button type="button" class="wrl-tab" data-page="company">Company breakdown</button>
+      <button type="button" class="wrl-tab" data-page="compare">Compare</button>
+      <button type="button" class="wrl-tab" data-page="health">Watchlist health</button>
+      <button type="button" class="wrl-tab" data-page="history">History and checks</button>
+      <button type="button" class="wrl-tab" data-page="track">Track record</button>
+    </nav>
+  </header>
+
+  <section class="wrl-page" id="brief">
+    <section class="wrl-section" id="scores">
+      <h2 class="wrl-h2">What to consider buying, holding or selling</h2>
+      <div class="wrl-calls">
+        <div class="wrl-call-row" id="call-buy"><span class="wrl-verdict wrl-verdict-buy">Consider buying or adding</span><span class="wrl-call-list" data-draw="call-buy" data-source="scores"></span></div>
+        <div class="wrl-call-row" id="call-sell"><span class="wrl-verdict wrl-verdict-sell">Consider selling or avoiding</span><span class="wrl-call-list" data-draw="call-sell" data-source="scores"></span></div>
+      </div>
+      <p class="wrl-caption">Each dot is a company's <span class="wrl-term" tabindex="0" data-term="Decision score">decision score</span>, from 0 to 100. From <b data-draw="buy-from" data-source="scores" data-field="buy_from" data-row="0">—</b> it is worth considering a buy, up to <b data-draw="sell-to" data-source="scores" data-field="sell_to" data-row="0">—</b> a sell; in between, hold.<span data-draw="own-lines" data-source="scores"></span> A grey dot inside the green zone is held back, by its own higher line or by a rule; point at it to see which. A hollow dot has too little data for a verdict; those come last. Pick a company to see why.</p>
+      <div class="wrl-chart" id="score-chart" data-draw="score-chart" data-source="scores score_parts"></div>
+    </section>
+
+    <section class="wrl-section" id="positions">
+      <h2 class="wrl-h2">Your positions</h2>
+      <p class="wrl-caption">What you hold, from the trades you recorded. <span class="wrl-term" tabindex="0" data-term="Cost">Cost</span> is what you paid, fees included; <span class="wrl-term" tabindex="0" data-term="Unrealised gain">gain</span> compares it with the value at the last close, in the currency the stock trades in and in euros. <span data-draw="pos-total" data-source="positions_total">—</span></p>
+      <p class="wrl-caption">Each holding shows the verdict of its decision score and the two reasons that weigh most. A separate warning appears when the price is 15% below or 30% above your cost.</p>
+      <div class="wrl-cards" data-draw="position-cards" data-source="positions prices scores position_signals stance_now"></div>
+    </section>
+
+    <section class="wrl-section" id="attention">
+      <h2 class="wrl-h2">Needs your attention</h2>
+      <p class="wrl-caption">Companies the latest round reviewed where it changed or confirmed <span class="wrl-term" tabindex="0" data-term="Our view">our view</span> on new grounds, judged a <span class="wrl-term" tabindex="0" data-term="Check">check</span>, or where the share price moved more than <b data-draw="move-flag">—</b>% <span class="wrl-term" tabindex="0" data-term="Since the round before">since the round before</span>. Companies you hold come first. The coloured end of each line is the move since that round, and <span class="wrl-term" tabindex="0" data-term="Grounds">grounds</span> say what the view rests on.</p>
+      <div class="wrl-cards" data-draw="attention-cards" data-source="attention companies prices"></div>
+    </section>
+
+    <section class="wrl-section" id="results">
+      <h2 class="wrl-h2">What the latest results changed</h2>
+      <p class="wrl-caption">Companies whose revenue grew 15% or more or fell 5% or more, or whose <span class="wrl-term" tabindex="0" data-term="Operating margin">operating margin</span> moved 2 points or more. Where quarterly figures exist, the latest twelve months are compared with the last fiscal year, so this moves after every results day; otherwise the last fiscal year with the one before. Companies you hold come first.</p>
+      <ul class="wrl-list wrl-list-wide" data-draw="results" data-source="results_signals"></ul>
+    </section>
+
+    <section class="wrl-section" id="candidates">
+      <h2 class="wrl-h2">Buy signals</h2>
+      <p class="wrl-caption">Companies you don't hold whose decision score is <b data-draw="buy-from" data-source="scores" data-field="buy_from" data-row="0">—</b> or more, with the two reasons that weigh most.</p>
+      <ul class="wrl-list wrl-list-wide" data-draw="candidates" data-source="scores"></ul>
+    </section>
+
+    <section class="wrl-section" id="board">
+      <h2 class="wrl-h2">Every company, by where its thesis stands</h2>
+      <p class="wrl-caption">Each line is the share price since our first review of the company; the percentage is the move <span class="wrl-term" tabindex="0" data-term="Since the round before">since the round before</span>. A round reviews only the companies with something new, so a company the latest round left alone shows the date of its last review, and its percentage runs from that review. Pick a company for its full breakdown.</p>
+      <div class="wrl-board">
+        <div class="wrl-col wrl-v-strengthened">
+          <h3 class="wrl-col-head"><b data-draw="n-strengthened" data-source="standing_counts" data-field="n" data-where="standing=strengthened">—</b><span class="wrl-term" tabindex="0" data-term="Strengthened">Strengthened</span></h3>
+          <div class="wrl-col-list" data-draw="board-strengthened" data-source="stance_now moves prices"></div>
+        </div>
+        <div class="wrl-col wrl-v-mixed">
+          <h3 class="wrl-col-head"><b data-draw="n-mixed" data-source="standing_counts" data-field="n" data-where="standing=mixed">—</b><span class="wrl-term" tabindex="0" data-term="Mixed">Mixed</span></h3>
+          <div class="wrl-col-list" data-draw="board-mixed" data-source="stance_now moves prices"></div>
+        </div>
+        <div class="wrl-col wrl-v-weakened">
+          <h3 class="wrl-col-head"><b data-draw="n-weakened" data-source="standing_counts" data-field="n" data-where="standing=weakened">—</b><span class="wrl-term" tabindex="0" data-term="Weakened">Weakened</span></h3>
+          <div class="wrl-col-list" data-draw="board-weakened" data-source="stance_now moves prices"></div>
+        </div>
+        <div class="wrl-col wrl-v-open">
+          <h3 class="wrl-col-head"><b data-draw="n-open" data-source="standing_counts" data-field="n" data-where="standing=open">—</b><span class="wrl-term" tabindex="0" data-term="Open">Open</span></h3>
+          <div class="wrl-col-list" data-draw="board-open" data-source="stance_now moves prices"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrl-section" id="list-changes">
+      <h2 class="wrl-h2">Changes to the watchlist</h2>
+      <p class="wrl-caption">Each research round looks for better companies and for companies that no longer deserve a place. A company you hold never leaves by itself, and one that leaves keeps its record.</p>
+      <ul class="wrl-list wrl-list-wide" data-draw="list-changes" data-source="changes"></ul>
+      <div class="wrl-row"><button type="button" class="wrl-btn" data-page="health">See who is next in line</button></div>
+    </section>
+
+  </section>
+
+  <section class="wrl-page wrl-cq" id="calendar" hidden>
+    <section class="wrl-section" id="cal">
+      <h2 class="wrl-h2">Calendar</h2>
+      <p class="wrl-caption">Every date ahead that can move a thesis. The dot is <span class="wrl-term" tabindex="0" data-term="Our view">our view</span> of the company, a dark outline is a results day, and a dashed outline means the company has not confirmed the date (<span class="wrl-term" tabindex="0" data-term="Date status">date status</span>). Pick a date to read why it matters and what we are looking for.</p>
+      <div class="wrl-cal">
+        <article class="wrl-note wrl-cal-detail" id="cal-detail" aria-live="polite">
+          <div class="wrl-note-head" data-draw="cal-head" data-source="calendar"></div>
+          <p class="wrl-label">Why it matters</p>
+          <p data-draw="cal-why" data-source="calendar">—</p>
+          <p class="wrl-label">What we are looking for</p>
+          <p data-draw="cal-watch" data-source="calendar">—</p>
+          <div class="wrl-row" data-draw="cal-actions"></div>
+        </article>
+        <div class="wrl-months" data-draw="cal-grid" data-source="calendar stance_now"></div>
+      </div>
+      <div class="wrl-key" aria-hidden="true">
+        <span><i class="wrl-k-pill wrl-k-pill-results"></i>Results day</span>
+        <span><i class="wrl-k-pill"></i>Other date</span>
+        <span><i class="wrl-k-pill wrl-k-pill-open"></i>Not confirmed by the company</span>
+        <span><i class="wrl-k-pill wrl-k-pill-held"></i>A company you hold</span>
+      </div>
+    </section>
+    <section class="wrl-section" id="agenda">
+      <h2 class="wrl-h2">Agenda: every date, with why it matters</h2>
+      <p class="wrl-caption">The same dates in order, including those beyond the months shown above.</p>
+      <ul class="wrl-list wrl-agenda" data-draw="cal-agenda" data-source="calendar stance_now"></ul>
+    </section>
+  </section>
+
+  <section class="wrl-page" id="company" hidden>
+    <div class="wrl-row">
+      <button type="button" class="wrl-btn" data-page="brief">← Briefing</button>
+      <select class="dash-select" data-draw="company-pick" aria-label="Company" data-source="companies"></select>
+      <button type="button" class="wrl-btn" data-step="-1" aria-label="Previous company">‹ Previous</button>
+      <button type="button" class="wrl-btn" data-step="1" aria-label="Next company">Next ›</button>
+    </div>
+    <header data-draw="co-head" data-source="companies"></header>
+
+    <div class="wrl-stats">
+      <div class="wrl-stat"><span class="wrl-stat-label"><span class="wrl-term" tabindex="0" data-term="Last close">Last close</span></span><b data-draw="co-close" data-source="valuation">—</b></div>
+      <div class="wrl-stat"><span class="wrl-stat-label"><span class="wrl-term" tabindex="0" data-term="Since the round before">Since the round before</span></span><b data-draw="co-since-prev" data-source="moves">—</b></div>
+      <div class="wrl-stat"><span class="wrl-stat-label"><span class="wrl-term" tabindex="0" data-term="Since first review">Since first review</span></span><b data-draw="co-since-start" data-source="moves">—</b></div>
+      <div class="wrl-stat"><span class="wrl-stat-label"><span class="wrl-term" tabindex="0" data-term="Market cap">Market cap</span></span><b data-draw="co-mcap" data-source="valuation">—</b></div>
+      <div class="wrl-stat"><span class="wrl-stat-label"><span class="wrl-term" tabindex="0" data-term="Check">Checks</span> still open</span><b data-draw="co-open-checks" data-source="checks">—</b></div>
+    </div>
+
+    <section class="wrl-section" id="co-position-section" hidden>
+      <h2 class="wrl-h2">Your position</h2>
+      <div class="wrl-stats">
+        <div class="wrl-stat"><span class="wrl-stat-label">Shares held</span><b data-draw="co-pos-shares" data-source="positions">—</b></div>
+        <div class="wrl-stat"><span class="wrl-stat-label"><span class="wrl-term" tabindex="0" data-term="Cost">Cost</span></span><b data-draw="co-pos-cost" data-source="positions">—</b></div>
+        <div class="wrl-stat"><span class="wrl-stat-label">Value at the last close</span><b data-draw="co-pos-value" data-source="positions">—</b></div>
+        <div class="wrl-stat"><span class="wrl-stat-label"><span class="wrl-term" tabindex="0" data-term="Unrealised gain">Gain</span></span><b data-draw="co-pos-gain" data-source="positions">—</b></div>
+        <div class="wrl-stat"><span class="wrl-stat-label">Gain in euros</span><b data-draw="co-pos-gain-eur" data-source="positions">—</b></div>
+      </div>
+      <ul class="wrl-list" data-draw="co-trades" data-source="trades"></ul>
+    </section>
+
+    <div class="wrl-two">
+      <article class="wrl-panel">
+        <h3 class="wrl-label">Where it stands</h3>
+        <p data-draw="co-view-note" data-source="companies">—</p>
+        <div data-draw="co-view-grounds" data-source="companies"></div>
+        <h3 class="wrl-label">What our latest review found</h3>
+        <p data-draw="co-last-note" data-source="companies">—</p>
+      </article>
+      <article class="wrl-panel">
+        <h3 class="wrl-label">The <span class="wrl-term" tabindex="0" data-term="Thesis">thesis</span> we are testing</h3>
+        <p data-draw="co-thesis" data-source="companies">—</p>
+        <h3 class="wrl-label">The business</h3>
+        <p data-draw="co-business" data-source="companies">—</p>
+        <dl class="wrl-facts" data-draw="co-facts" data-source="companies"></dl>
+      </article>
+    </div>
+
+    <section class="wrl-section" id="co-price-section">
+      <div class="wrl-row">
+        <h2 class="wrl-h2">Share price, with our research rounds marked</h2>
+        <div class="wrl-seg" role="group" aria-label="Period shown">
+          <button type="button" data-set="range" data-value="rounds" data-redraw="co-price" aria-pressed="true">Since first review</button>
+          <button type="button" data-set="range" data-value="year" data-redraw="co-price" aria-pressed="false">1 year</button>
+        </div>
+      </div>
+      <div class="wrl-chart wrl-chart-lg" data-draw="co-price" data-source="prices research_log calendar trades positions"></div>
+      <div class="wrl-key" aria-hidden="true">
+        <span><i class="wrl-k-dot"></i>Round that set or changed our view (green stronger, red weaker, amber mixed)</span>
+        <span><i class="wrl-k-ring"></i>Round with no change</span>
+        <span><i class="wrl-k-line"></i>Day the company reported results</span>
+        <span><i class="wrl-k-band"></i>Period we have followed it</span>
+        <span><i class="wrl-k-tri"></i>Your buy (pointing down: a sell)</span>
+        <span><i class="wrl-k-cost"></i>Your average cost</span>
+      </div>
+    </section>
+
+    <section class="wrl-section" id="co-score-section">
+      <h2 class="wrl-h2">Decision score</h2>
+      <div class="wrl-score-head" data-draw="co-score-head" data-source="scores"></div>
+      <ul class="wrl-list wrl-list-wide" data-draw="co-score-parts" data-source="score_parts scores score_weights"></ul>
+    </section>
+
+    <section class="wrl-section" id="co-own-section">
+      <h2 class="wrl-h2">Price against its own history</h2>
+      <p class="wrl-caption">The multiple the score uses, at each month-end, on the annual report that was out by then. The band is its usual range (the middle 80% of past months), the line in it the median, and the large dot today. A dot low in the band means cheaper than usual for this company.</p>
+      <div class="wrl-chart" data-draw="co-own-chart" data-source="own_history score_parts"></div>
+    </section>
+
+    <section class="wrl-section" id="co-peer-section">
+      <h2 class="wrl-h2">Price against its industry</h2>
+      <p class="wrl-caption">The same multiple for the industry's listed <span class="wrl-term" tabindex="0" data-term="Peer group">peers</span>, worked out the same way from Yahoo's figures. The tick is the peer median, the hollow diamond the aggregated industry average for the region (Damodaran, NYU Stern), and the large dot this company.</p>
+      <div class="wrl-chart" data-draw="co-peer-strip" data-source="peers industry_compare"></div>
+    </section>
+
+    <section class="wrl-section" id="co-industry-section">
+      <h2 class="wrl-h2">The industry</h2>
+      <p class="wrl-caption">Two readings, kept apart: the <span class="wrl-term" tabindex="0" data-term="Long-term trend">long-term trend</span> of the industry's business, and the <span class="wrl-term" tabindex="0" data-term="Hype cycle">hype cycle</span>, the market's mood around it.</p>
+      <div class="wrl-two" data-draw="co-industry" data-source="industries"></div>
+    </section>
+
+    <section class="wrl-section" id="co-fin-section">
+      <h2 class="wrl-h2">The business in numbers, by fiscal year</h2>
+      <p class="wrl-caption">From the company's annual reports, in its reporting currency. Where only one year is in the data, the figure stands alone.</p>
+      <div class="wrl-minis">
+        <div class="wrl-mini"><h3 class="wrl-h3"><span class="wrl-term" tabindex="0" data-term="Revenue">Revenue</span></h3><div class="wrl-mini-plot" data-draw="co-fin-revenue" data-source="financials"></div></div>
+        <div class="wrl-mini"><h3 class="wrl-h3"><span class="wrl-term" tabindex="0" data-term="Operating margin">Operating margin</span></h3><div class="wrl-mini-plot" data-draw="co-fin-margin" data-source="financials"></div></div>
+        <div class="wrl-mini"><h3 class="wrl-h3"><span class="wrl-term" tabindex="0" data-term="Free cash flow">Free cash flow</span></h3><div class="wrl-mini-plot" data-draw="co-fin-fcf" data-source="financials"></div></div>
+      </div>
+      <h3 class="wrl-h3">What the latest results changed</h3>
+      <ul class="wrl-list" data-draw="co-results" data-source="results_signals"></ul>
+    </section>
+
+    <section class="wrl-section" id="co-checks-section">
+      <h2 class="wrl-h2">What we are waiting for</h2>
+      <p class="wrl-caption">Each <span class="wrl-term" tabindex="0" data-term="Check">check</span> is a question the next report can answer. Judged checks come first, then the open ones by date.</p>
+      <ul class="wrl-list" data-draw="co-checks" data-source="checks"></ul>
+      <h3 class="wrl-h3">Dates ahead</h3>
+      <ul class="wrl-list" data-draw="co-dates" data-source="calendar"></ul>
+    </section>
+
+    <section class="wrl-section" id="co-report-section">
+      <h2 class="wrl-h2">The latest report in full</h2>
+      <p class="wrl-caption">The analyst's write-up from our latest review of the company (<span data-draw="co-update-date" data-source="companies">—</span>). Open a part to read it.</p>
+      <details class="wrl-acc" open>
+        <summary>Interpretation: what it means for the thesis</summary>
+        <div class="wrl-md" data-draw="co-md-interpretation" data-source="companies"></div>
+      </details>
+      <details class="wrl-acc">
+        <summary>What the company reported</summary>
+        <div class="wrl-md" data-draw="co-md-reported" data-source="companies"></div>
+      </details>
+      <details class="wrl-acc">
+        <summary>News since the review before</summary>
+        <div class="wrl-md" data-draw="co-md-news" data-source="companies"></div>
+      </details>
+      <details class="wrl-acc">
+        <summary>Share price and market</summary>
+        <div class="wrl-md" data-draw="co-md-price_note" data-source="companies"></div>
+      </details>
+      <details class="wrl-acc">
+        <summary>What to check next</summary>
+        <div class="wrl-md" data-draw="co-md-next" data-source="companies"></div>
+      </details>
+      <details class="wrl-acc">
+        <summary>Signals and risks we track</summary>
+        <div class="wrl-md" data-draw="co-signals" data-source="companies"></div>
+      </details>
+      <details class="wrl-acc">
+        <summary>Reported figures, period by period</summary>
+        <div class="wrl-scroll wrl-tall">
+          <table class="wrl-table" data-source="metrics" data-row-key="key">
+            <thead>
+              <tr>
+                <th class="wrl-left" data-field="period">Period</th>
+                <th class="wrl-left" data-field="metric">Figure</th>
+                <th data-field="value">Value</th>
+                <th class="wrl-left" data-field="unit">Unit and basis</th>
+                <th class="wrl-left" data-field="note">Note</th>
+              </tr>
+            </thead>
+            <tbody data-draw="co-metrics"></tbody>
+          </table>
+        </div>
+      </details>
+      <details class="wrl-acc">
+        <summary>Every round so far</summary>
+        <div><ul class="wrl-list" data-draw="co-history" data-source="research_log"></ul></div>
+      </details>
+    </section>
+  </section>
+
+  <section class="wrl-page" id="compare" hidden>
+    <section class="wrl-section" id="moves">
+      <div class="wrl-row">
+        <h2 class="wrl-h2">Who moved</h2>
+        <div class="wrl-seg" role="group" aria-label="Move measured from">
+          <button type="button" data-set="base" data-value="prev" data-redraw="moves-chart" aria-pressed="true">Since the round before</button>
+          <button type="button" data-set="base" data-value="start" data-redraw="moves-chart" aria-pressed="false">Since first review</button>
+        </div>
+      </div>
+      <p class="wrl-caption">Share price change in each stock's own currency, without dividends. Bars are coloured by <span class="wrl-term" tabindex="0" data-term="Our view">our view</span>, so a falling price beside a strengthened thesis stands out. Pick a bar for the company's breakdown.</p>
+      <div class="wrl-chart" data-draw="moves-chart" data-source="moves stance_now"></div>
+    </section>
+
+    <section class="wrl-section" id="valuation">
+      <h2 class="wrl-h2">Each company against its own history</h2>
+      <p class="wrl-caption">Where today's multiple sits among the company's own past month-ends: 10 means cheaper than in nine months of ten, 90 dearer. Each company is compared only with itself, on the multiple its industry is valued on. Companies without three years of figures are left out.</p>
+      <div class="wrl-chart" data-draw="own-chart" data-source="own_history score_parts stance_now"></div>
+      <details class="wrl-details wrl-wide">
+        <summary>All figures as a table (not comparable across industries)</summary>
+        <div class="wrl-scroll">
+          <table class="wrl-table" data-source="valuation" data-row-key="slug">
+            <thead>
+              <tr>
+                <th class="wrl-left" data-field="company">Company</th>
+                <th class="wrl-left" data-source="stance_now" data-field="standing"><span class="wrl-term" tabindex="0" data-term="Our view">Our view</span></th>
+                <th data-field="price"><span class="wrl-term" tabindex="0" data-term="Last close">Last close</span></th>
+                <th class="wrl-left" data-field="quote_ccy"><span class="wrl-term" tabindex="0" data-term="Ccy">Ccy</span></th>
+                <th data-source="moves" data-field="since_start_pct"><span class="wrl-term" tabindex="0" data-term="Since first review">Since first review</span></th>
+                <th class="wrl-left" data-field="wk52_pos_pct"><span class="wrl-term" tabindex="0" data-term="52-week range">52-week range</span></th>
+                <th data-field="market_cap_eur_bn"><span class="wrl-term" tabindex="0" data-term="Market cap">Mkt cap €bn</span></th>
+                <th data-field="pe"><span class="wrl-term" tabindex="0" data-term="P/E">P/E</span></th>
+                <th data-field="ev_ebitda"><span class="wrl-term" tabindex="0" data-term="EV/EBITDA">EV/EBITDA</span></th>
+                <th data-field="fcf_yield_pct"><span class="wrl-term" tabindex="0" data-term="FCF yield">FCF yield</span></th>
+                <th data-field="net_debt_ebitda"><span class="wrl-term" tabindex="0" data-term="Net debt/EBITDA">Net debt/EBITDA</span></th>
+                <th class="wrl-left" data-field="fin_period_end"><span class="wrl-term" tabindex="0" data-term="Financials to">Financials to</span></th>
+              </tr>
+            </thead>
+            <tbody data-draw="val-rows"></tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+  </section>
+
+  <section class="wrl-page" id="health" hidden>
+    <section class="wrl-section" id="health-size">
+      <h2 class="wrl-h2">The watchlist at a glance</h2>
+      <div class="wrl-stats">
+      <div class="wrl-stat"><span class="wrl-stat-label">Companies followed</span><b data-draw="health-n" data-source="company_health list_limits">—</b><span class="wrl-stat-label" data-draw="health-n-note" data-source="company_health list_limits"></span></div>
+      <div class="wrl-stat"><span class="wrl-stat-label">Held</span><b data-draw="health-held" data-source="company_health">—</b><span class="wrl-stat-label" data-draw="health-held-note" data-source="company_health"></span></div>
+      <div class="wrl-stat"><span class="wrl-stat-label"><span class="wrl-term" tabindex="0" data-term="Small bet">Small bets</span></span><b data-draw="health-small" data-source="company_health">—</b><span class="wrl-stat-label" data-draw="health-small-note" data-source="company_health"></span></div>
+      <div class="wrl-stat"><span class="wrl-stat-label"><span class="wrl-term" tabindex="0" data-term="Market sector">Sectors</span> covered</span><b data-draw="health-sectors" data-source="sector_stats">—</b><span class="wrl-stat-label" data-draw="health-sectors-note" data-source="sector_stats"></span></div>
+      <div class="wrl-stat"><span class="wrl-stat-label">Candidates that pass the screen</span><b data-draw="health-passed" data-source="screen_results">—</b><span class="wrl-stat-label" data-draw="health-passed-note" data-source="screen_results"></span></div>
+      </div>
+    </section>
+
+    <section class="wrl-section" id="sectors">
+      <h2 class="wrl-h2">Where we follow companies, and where we don't</h2>
+      <p class="wrl-caption">Each corner is one of the eleven <span class="wrl-term" tabindex="0" data-term="Market sector">market sectors</span>. The further out a line reaches, the larger the share of the watchlist, or of the <span class="wrl-term" tabindex="0" data-term="Bench">candidates</span> that pass the screen, in that sector. Compare one corner at a time: the overall shape depends on the order of the corners. The table has the exact numbers.</p>
+      <div class="wrl-radar-row">
+        <div>
+          <div class="wrl-chart" data-draw="sector-radar" data-source="sector_stats"></div>
+          <div class="wrl-key" aria-hidden="true">
+            <span><i class="wrl-k-swatch wrl-k-list"></i>Watchlist</span>
+            <span><i class="wrl-k-swatch wrl-k-bench"></i>Candidates</span>
+            <span><i class="wrl-k-dot"></i>You hold a company here</span>
+          </div>
+        </div>
+        <div class="wrl-scroll">
+          <table class="wrl-table" id="sector-counts" data-source="sector_stats" data-row-key="sector">
+            <thead><tr><th class="wrl-left" data-field="sector">Sector</th><th data-field="companies">Watchlist</th><th data-field="held">Held</th><th data-field="candidates">Candidates</th></tr></thead>
+            <tbody data-draw="sector-count-rows"></tbody>
+          </table>
+        </div>
+      </div>
+      <p class="wrl-lede" data-draw="sector-gaps" data-source="sector_stats"></p>
+      <h3 class="wrl-h3">How each sector is doing</h3>
+      <p class="wrl-caption">Averages over the companies we follow, so a sector with one or two companies says little about the sector itself. The <span class="wrl-term" tabindex="0" data-term="Long-term trend">outlook</span> is our reading of each company's own industry, not of the sector: "2 neutral, 1 poor" means two companies in industries we rate neutral and one in an industry we rate poor. Point at or tap a number to see which.</p>
+      <div class="wrl-scroll">
+        <table class="wrl-table" id="sector-table" data-source="sector_stats" data-row-key="sector">
+          <thead><tr>
+            <th class="wrl-left" data-field="sector">Sector</th>
+            <th data-field="avg_score">Average score</th>
+            <th class="wrl-left"><span class="wrl-term" tabindex="0" data-term="Our view">Our view</span></th>
+            <th class="wrl-left">Companies by <span class="wrl-term" tabindex="0" data-term="Long-term trend">industry outlook</span></th>
+            <th data-field="above">Above <span class="wrl-term" tabindex="0" data-term="200-day average">200-day average</span></th>
+            <th data-field="return_3m_pct">Middle 3-month move</th>
+            <th class="wrl-left">Companies</th>
+          </tr></thead>
+          <tbody data-draw="sector-rows"></tbody>
+        </table>
+      </div>
+      <div class="wrl-legend" aria-hidden="true"><span class="wrl-v-strengthened"><b>▲</b>Strengthened</span><span class="wrl-v-mixed"><b>◆</b>Mixed</span><span class="wrl-v-weakened"><b>▼</b>Weakened</span><span class="wrl-v-open"><b>○</b>Open</span></div>
+    </section>
+
+    <section class="wrl-section" id="hygiene">
+      <h2 class="wrl-h2">Is the list in order?</h2>
+      <p class="wrl-caption">First whether our own work is up to date, then whether the companies still deserve their place. None of this changes a score. Pick a company to open its breakdown.</p>
+      <div class="wrl-scroll">
+        <table class="wrl-table" id="hygiene-table" data-source="hygiene" data-row-key="rule">
+          <thead><tr><th class="wrl-left" data-field="label">What we check</th><th data-field="n">Companies</th><th class="wrl-left">Which ones</th></tr></thead>
+          <tbody data-draw="hygiene-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="wrl-section" id="mood">
+      <h2 class="wrl-h2">What the market says</h2>
+      <p class="wrl-caption">Three separate signals, on purpose not added up: the share price against its <span class="wrl-term" tabindex="0" data-term="200-day average">200-day average</span>, <span class="wrl-term" tabindex="0" data-term="Insider trades">insiders</span> trading with their own money in the last 90 days, and <span class="wrl-term" tabindex="0" data-term="Short interest">shares sold short</span>, which we read only as a warning. Small bets have their own list because their shares swing far more. The decision score uses none of these.</p>
+      <div class="wrl-seg" role="group" aria-label="Companies shown">
+        <button type="button" data-set="mood" data-value="established" data-redraw="mood-line mood-rows" aria-pressed="true">Established companies</button>
+        <button type="button" data-set="mood" data-value="small" data-redraw="mood-line mood-rows" aria-pressed="false">Small bets</button>
+      </div>
+      <p class="wrl-lede" data-draw="mood-line" data-source="company_health"></p>
+      <div class="wrl-scroll">
+        <table class="wrl-table" id="mood-table" data-source="company_health" data-row-key="slug">
+          <thead><tr>
+            <th class="wrl-left" data-field="company">Company</th>
+            <th class="wrl-left" data-field="vs_sma200_pct">Price against its 200-day average</th>
+            <th data-field="buyers">Insiders who bought</th>
+            <th data-field="sellers">Insiders who sold</th>
+            <th data-field="short_pct">Shares sold short</th>
+          </tr></thead>
+          <tbody data-draw="mood-rows"></tbody>
+        </table>
+      </div>
+      <p class="wrl-caption">A dash means we have no figure, which is not a zero. Insiders' own trades reach us only for companies that report them to the US or the German regulator: the Oslo and Copenhagen notices do not say whether someone bought or sold, and other markets have no free source. Short sales are published only for shares listed in the US, as a share of the freely traded shares, or of all shares where it says so; we leave out a figure too small to be true. A share needs 200 days of trading before it has a 200-day average.</p>
+    </section>
+
+    <section class="wrl-section" id="next-in-line">
+      <h2 class="wrl-h2">Next in line</h2>
+      <p class="wrl-caption">Companies that could join, ranked by the <span class="wrl-term" tabindex="0" data-term="Bench">bench</span>'s screen: the profitable ones first, then by how cheap each is against similar companies and its industry's outlook. The first few get a closer look each round, and only one that a second reader agrees with joins. A few may be companies your broker does not offer yet: they have places of their own, so the history is there on the day it does. "Probably" means we guessed from the stock exchange. It is no advice to buy. Point at or tap a first look to see its main reason and when we can look again.</p>
+      <div class="wrl-scroll">
+        <table class="wrl-table" id="bench-table" data-source="bench" data-row-key="symbol">
+          <thead>
+            <tr>
+              <th data-field="rank">Rank</th>
+              <th class="wrl-left" data-field="name">Company</th>
+              <th class="wrl-left" data-field="industry_name">Industry</th>
+              <th data-field="relative_pct">Price against similar companies</th>
+              <th data-field="market_cap_eur_bn">Value, €bn</th>
+              <th class="wrl-left" data-field="buyable">Can you buy it?</th>
+              <th class="wrl-left" data-field="verdict">Our first look</th>
+            </tr>
+          </thead>
+          <tbody data-draw="bench-rows"></tbody>
+        </table>
+      </div>
+      <h3 class="wrl-h3">What the screen did with every candidate</h3>
+      <p class="wrl-caption">Each company is counted once, under the first test it failed. Candidates come only from the companies we compare ours with, so a sector we don't follow yet has none.</p>
+      <div class="wrl-scroll">
+        <table class="wrl-table wrl-table-fit" id="screen-table" data-source="screen_results" data-row-key="problem">
+          <thead><tr><th class="wrl-left" data-field="problem">Result</th><th class="wrl-left" data-field="companies">Companies</th></tr></thead>
+          <tbody data-draw="screen-rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </section>
+
+  <section class="wrl-page" id="history" hidden>
+    <section class="wrl-section" id="rounds">
+      <h2 class="wrl-h2">What each round changed</h2>
+      <p class="wrl-caption">One mark per company and <span class="wrl-term" tabindex="0" data-term="Research round">research round</span>. Pick a mark to read that round's note.</p>
+      <div class="wrl-legend" data-draw="legend"></div>
+      <div class="wrl-scroll" data-draw="round-grid" data-source="research_log stance_now"></div>
+      <article class="wrl-note" id="note" data-draw="note" data-source="research_log" aria-live="polite"></article>
+    </section>
+
+    <section class="wrl-section" id="checks">
+      <h2 class="wrl-h2">Everything each thesis still waits for</h2>
+      <p class="wrl-caption">Every open <span class="wrl-term" tabindex="0" data-term="Check">check</span>, soonest first. A round judges a check once the report that answers it is out.</p>
+      <div class="wrl-scroll wrl-tall">
+        <table class="wrl-table" data-source="checks" data-row-key="key">
+          <thead>
+            <tr>
+              <th class="wrl-left" data-field="company">Company</th>
+              <th class="wrl-left" data-source="stance_now" data-field="standing">Our view</th>
+              <th class="wrl-left" data-field="question">Check</th>
+              <th class="wrl-left" data-field="due">Due</th>
+            </tr>
+          </thead>
+          <tbody data-draw="check-rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </section>
+
+  <section class="wrl-page" id="track" hidden>
+    <section class="wrl-section" id="track-status">
+      <h2 class="wrl-h2">Is the score any good?</h2>
+      <p class="wrl-answer" id="track-early">Too early to say. The first results come on <b data-draw="track-due" data-source="track_status" data-field="next_outcome_due" data-row="0">—</b>.</p>
+      <p class="wrl-caption">How we will know: every time the data is refreshed, each company's score and verdict are saved. Months later we look at how the share did. A buy was right if the share did better than similar companies; a sell was right if it did worse.</p>
+      <p class="wrl-lede">Scores are saved since <b data-draw="track-since" data-source="track_status" data-field="since" data-row="0">—</b> (<b data-draw="track-days" data-source="track_status" data-field="days" data-row="0">—</b> days so far). The next results:</p>
+      <ul class="wrl-plain" id="track-timeline" data-draw="track-timeline" data-source="score_cohorts"></ul>
+      <p class="wrl-caption">Treat the first year of results as a rough guide. A few months prove little.</p>
+    </section>
+
+    <section class="wrl-section" id="track-verdicts" hidden>
+      <div class="wrl-row">
+        <h2 class="wrl-h2">Did the verdicts work?</h2>
+        <div class="wrl-seg" role="group" aria-label="Compared with">
+          <button type="button" data-set="bench" data-value="peers" data-redraw="verdict-rows part-rows view-rows backtest-chart backtest-rows parts-backtest-rows parts-backtest-warning" aria-pressed="true">Against similar companies</button>
+          <button type="button" data-set="bench" data-value="index" data-redraw="verdict-rows part-rows view-rows backtest-chart backtest-rows parts-backtest-rows parts-backtest-warning" aria-pressed="false">Against the world stock market</button>
+        </div>
+      </div>
+      <p class="wrl-caption">The average result is how much better (+) or worse (−) the shares did than the comparison, in percentage points. Rows marked too early rest on less than a year of results.</p>
+      <div class="wrl-scroll">
+        <table class="wrl-table wrl-table-fit" id="track-verdict-table" data-source="track_verdicts" data-row-key="key">
+          <thead>
+            <tr>
+              <th class="wrl-left" data-field="horizon">After</th>
+              <th class="wrl-left" data-field="bet">Held as</th>
+              <th class="wrl-left" data-field="verdict">Verdict</th>
+              <th data-field="observations">Times given</th>
+              <th data-field="avg_excess_pct">Average result</th>
+              <th data-field="hit_pct">Right how often</th>
+              <th data-field="months">Months of results</th>
+            </tr>
+          </thead>
+          <tbody data-draw="verdict-rows"></tbody>
+        </table>
+      </div>
+      <h3 class="wrl-h3">Which parts of the score helped</h3>
+      <p class="wrl-caption">The average result after each part of the score said good, neutral or bad. A part helps if "good" comes out clearly above "bad".</p>
+      <div class="wrl-scroll">
+        <table class="wrl-table wrl-table-fit" id="track-part-table" data-source="track_parts" data-row-key="key">
+          <thead>
+            <tr>
+              <th class="wrl-left" data-field="horizon">After</th>
+              <th class="wrl-left" data-field="part">Part of the score</th>
+              <th data-field="high_avg_excess_pct">When it said good</th>
+              <th data-field="mid_avg_excess_pct">When neutral</th>
+              <th data-field="low_avg_excess_pct">When it said bad</th>
+              <th data-field="months">Months of results</th>
+            </tr>
+          </thead>
+          <tbody data-draw="part-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="wrl-section" id="track-views">
+      <div class="wrl-row">
+        <h2 class="wrl-h2">After a review moved our view</h2>
+        <div class="wrl-seg" role="group" aria-label="Compared with">
+          <button type="button" data-set="bench" data-value="peers" data-redraw="verdict-rows part-rows view-rows backtest-chart backtest-rows parts-backtest-rows parts-backtest-warning" aria-pressed="true">Against similar companies</button>
+          <button type="button" data-set="bench" data-value="index" data-redraw="verdict-rows part-rows view-rows backtest-chart backtest-rows parts-backtest-rows parts-backtest-warning" aria-pressed="false">Against the world stock market</button>
+        </div>
+      </div>
+      <p class="wrl-caption">Our view carries 30% of every score, and the <span class="wrl-term" tabindex="0" data-term="View record">view record</span> measures it from the first research round, months before scores were saved. Each time a review strengthened, weakened or mixed our view of a company, we look at how the share did from the end of that month. A strengthened view was right if the share then did better than the comparison, a weakened one if it did worse; a mixed one is neither. Rows marked too early rest on less than a year of reviews.</p>
+      <div class="wrl-scroll">
+        <table class="wrl-table wrl-table-fit" id="track-view-table" data-source="track_views" data-row-key="key">
+          <thead>
+            <tr>
+              <th class="wrl-left" data-field="horizon">After</th>
+              <th class="wrl-left" data-field="change">View moved to</th>
+              <th data-field="reviews">Reviews</th>
+              <th data-field="avg_excess_pct">Average result</th>
+              <th data-field="hit_pct">Right how often</th>
+              <th data-field="months">Months with a review</th>
+            </tr>
+          </thead>
+          <tbody data-draw="view-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="wrl-section" id="track-backtest">
+      <div class="wrl-row">
+        <h2 class="wrl-h2">A test on the past: does "cheap against its own history" work?</h2>
+        <div class="wrl-seg" role="group" aria-label="Compared with">
+          <button type="button" data-set="bench" data-value="peers" data-redraw="verdict-rows part-rows view-rows backtest-chart backtest-rows parts-backtest-rows parts-backtest-warning" aria-pressed="true">Against similar companies</button>
+          <button type="button" data-set="bench" data-value="index" data-redraw="verdict-rows part-rows view-rows backtest-chart backtest-rows parts-backtest-rows parts-backtest-warning" aria-pressed="false">Against the world stock market</button>
+        </div>
+      </div>
+      <p class="wrl-caption">One part of the score checks whether a share is cheap or expensive compared with its own past. Real results take months, so we tried this part on the last ten years: at each month-end, did the share look cheap or expensive, and how did it do afterwards?</p>
+      <p class="wrl-answer" data-bench="peers">Shares that looked cheap did <b data-draw="bt-word-peers" data-source="backtest_gap">—</b> than shares that looked expensive.</p>
+      <p class="wrl-lede" data-bench="peers">Measured against similar companies over the next 12 months, the cheap-looking shares came out at <b data-draw="bt-cheap-peers" data-source="history_backtest" data-field="high_avg_excess_pct" data-where="key=12|history|peers">—</b> percentage points on average, and the expensive-looking ones at <b data-draw="bt-dear-peers" data-source="history_backtest" data-field="low_avg_excess_pct" data-where="key=12|history|peers">—</b>. A plus means they did better than similar companies.</p>
+      <p class="wrl-answer" data-bench="index">Shares that looked cheap did <b data-draw="bt-word-index" data-source="backtest_gap">—</b> than shares that looked expensive.</p>
+      <p class="wrl-lede" data-bench="index">Measured against the world stock market over the next 12 months, the cheap-looking shares came out at <b data-draw="bt-cheap-index" data-source="history_backtest" data-field="high_avg_excess_pct" data-where="key=12|history|index">—</b> percentage points on average, and the expensive-looking ones at <b data-draw="bt-dear-index" data-source="history_backtest" data-field="low_avg_excess_pct" data-where="key=12|history|index">—</b>. A plus means they did better than the world stock market.</p>
+      <h3 class="wrl-h3">How the shares did afterwards</h3>
+      <p class="wrl-caption">Each bar is the average result, in percentage points. If this part of the score worked, "looked cheap" would be the longest bar in each group.</p>
+      <div class="wrl-chart" id="backtest-chart" data-draw="backtest-chart" data-source="history_backtest"></div>
+      <h3 class="wrl-h3">Read this with care</h3>
+      <ul class="wrl-plain" id="track-care">
+        <li>It covers only the companies on the list today. Companies that did badly and never made the list are missing, which flatters the results.</li>
+        <li>With so few companies, one very strong share can swing the averages.</li>
+        <li>It tests one of the score's parts, not the score itself.</li>
+        <li>Neighbouring months overlap, so there is less evidence than the number of months suggests.</li>
+      </ul>
+      <details class="wrl-details" id="track-numbers">
+        <summary>The numbers behind the chart</summary>
+        <p>Cases are company-months. Cheap minus expensive is the gap between the two average results. The <span class="wrl-term" tabindex="0" data-term="Rank correlation">rank correlation</span> asks whether, within a month, cheaper-looking shares went on to do better: 0 means no link, 1 a perfect one.</p>
+        <div class="wrl-scroll">
+          <table class="wrl-table wrl-table-fit" id="track-backtest-table" data-source="history_backtest" data-row-key="key">
+            <thead>
+              <tr>
+                <th class="wrl-left" data-field="horizon">After</th>
+                <th data-field="months">Months tested</th>
+                <th data-field="high_n">Cheap cases</th>
+                <th data-field="mid_n">In-between cases</th>
+                <th data-field="low_n">Expensive cases</th>
+                <th data-source="backtest_gap" data-field="cheap_minus_dear_pct">Cheap minus expensive</th>
+                <th data-field="mean_ic">Rank correlation</th>
+              </tr>
+            </thead>
+            <tbody data-draw="backtest-rows"></tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+
+    <section class="wrl-section" id="track-other-parts">
+      <div class="wrl-row">
+        <h2 class="wrl-h2">The other parts, tried on the past</h2>
+        <div class="wrl-seg" role="group" aria-label="Compared with">
+          <button type="button" data-set="bench" data-value="peers" data-redraw="verdict-rows part-rows view-rows backtest-chart backtest-rows parts-backtest-rows parts-backtest-warning" aria-pressed="true">Against similar companies</button>
+          <button type="button" data-set="bench" data-value="index" data-redraw="verdict-rows part-rows view-rows backtest-chart backtest-rows parts-backtest-rows parts-backtest-warning" aria-pressed="false">Against the world stock market</button>
+        </div>
+      </div>
+      <p class="wrl-caption">The same test for the parts of the score that can be graded from the figures a company had filed by then: business quality, balance sheet, progress and dilution. First comes the <span class="wrl-term" tabindex="0" data-term="Composite backtest">composite</span>: every tested part, own history included, combined on each company's weights today, which tests the weighting and not only each part. A part helps if "good" comes out clearly above "bad" and its <span class="wrl-term" tabindex="0" data-term="Rank correlation">rank correlation</span> is above 0. Our thesis, the peers and the industry readings cannot be tested this way: their past values are not on file. The cautions above apply here too, above all that companies that failed are missing: that flatters the "bad" group.</p>
+      <p class="wrl-lede" data-draw="parts-backtest-warning" data-source="parts_backtest">—</p>
+      <div class="wrl-scroll wrl-tall">
+        <table class="wrl-table wrl-table-fit" id="track-other-parts-table" data-source="parts_backtest" data-row-key="key">
+          <thead>
+            <tr>
+              <th class="wrl-left" data-field="part">Part of the score</th>
+              <th class="wrl-left" data-field="horizon">After</th>
+              <th data-field="high_avg_excess_pct">When it said good</th>
+              <th data-field="mid_avg_excess_pct">When neutral</th>
+              <th data-field="low_avg_excess_pct">When it said bad</th>
+              <th data-field="mean_ic">Rank correlation</th>
+              <th data-field="months">Months tested</th>
+            </tr>
+          </thead>
+          <tbody data-draw="parts-backtest-rows"></tbody>
+        </table>
+      </div>
+      <p class="wrl-caption">Point at or tap the name of a part to see what it measures. Under each average stands the middle result, with half of the cases above it and half below, and the number of companies. Point at or tap an average to see which company moves it most. The composite's scores sit near the middle, so few of its cases count as clearly good or bad: read its rank correlation first.</p>
+    </section>
+  </section>
+
+  <details class="wrl-details" id="glossary">
+    <summary>Glossary: the terms used here, in plain words</summary>
+    <dl class="wrl-glossary">
+      <h4>This page</h4>
+      <dt data-auto="no">Our view</dt><dd>Where our thesis on a company stands after our latest review of it: strengthened, weakened or mixed since the first review, or open if nothing has moved it yet. It is the analyst's reading of the evidence, not a buy or sell call.</dd>
+      <dt data-auto="no">Strengthened</dt><dd>New evidence since the first review supports the thesis: the things that have to be true look more likely. It says nothing about whether the share price is attractive.</dd>
+      <dt data-auto="no">Weakened</dt><dd>New evidence since the first review goes against the thesis: at least one thing that has to be true looks less likely.</dd>
+      <dt data-auto="no">Mixed</dt><dd>The evidence pulls both ways: some parts of the thesis are confirmed and others are in doubt, so the next report has to settle it.</dd>
+      <dt data-auto="no">Open</dt><dd>No research round has moved the thesis since the first review. We do not have a view either way yet.</dd>
+      <dt data-auto="no">Unchanged</dt><dd>The round found nothing that moves the thesis, so the earlier view carries on.</dd>
+      <dt data-auto="no">First review</dt><dd>The round in which we first read the company's results and wrote down the thesis. Later rounds are judged against it.</dd>
+      <dt data-auto="no" data-also="round">Research round</dt><dd>One pass over the watchlist: the analysts review in full each company with something new since its own last review, such as results, a check falling due, a dated event or filing, a large price move or a holding, and any company not reviewed for 45 days; they update its page and say whether the thesis moved. The other companies are left untouched and keep the date of their last review.</dd>
+      <dt>Thesis</dt><dd>What has to be true for the company to be a good investment, written as a sentence or two that later results can confirm or contradict.</dd>
+      <dt data-auto="no">Check</dt><dd>A specific question with a threshold that a coming report can answer, such as "Q4 orders at or above 1.2bn". A round marks it passed, partly passed or failed once the answer is published.</dd>
+      <dt data-auto="no">Grounds</dt><dd>What a change of our view rests on, named in the research notes: checks written before the report that answered them and judged once it came out, a named event with its source, or both. A review may strengthen, weaken or mix the view only on grounds; with nothing to cite, the view stays unchanged.</dd>
+      <dt data-auto="no">Decision score</dt><dd>A score from 0 to 100 for each company, 50 being neutral. Each company is scored on one of three rulesets, each part a fair comparison. An established company weighs our thesis (30%), the quality of its business (20%), today's price multiple against the company's own history (15%) and against its industry's peers (15%), the strength of its balance sheet (10%), the industry's long-term trend (5%) and its hype cycle (5%). An emerging company weighs our thesis (30%), its progress over its last fiscal year (20%), how long its cash lasts (15%), its peers (15%), how fast its share count grows (10%), the trend (5%) and hype (5%). A pre-revenue company weighs our thesis (30%), its funding (20%), its progress, read from our research checks (20%), dilution (10%), peers (10%), the trend (5%) and hype (5%). From 65 it says consider buying, up to 35 consider selling, hold in between; an established company without a profit in each of its last three years needs 75 to buy. A company whose thesis weakened, or is still open because no research round has formed our view, never scores buy; an open one that would says research first. Emerging and pre-revenue companies are small bets: start small, add only on proof. It is a screen on our research and filed figures, not a finished valuation.</dd>
+      <dt data-auto="no">Ruleset</dt><dd>Which parts and weights a company's decision score uses, from a screen of its own figures unless we set it: established, for a company with a profit or positive free cash flow in most of its last three years; emerging, for one with revenue of at least EUR 50m that does not yet pay its way; or pre-revenue, for one below that.</dd>
+      <dt data-auto="no" data-also="cash runway|runway">Funding</dt><dd>For a company that burns cash: how many years its cash and short-term investments last at its yearly burn (operating cash flow less capex), from its filed figures. Two years is neutral and under a year counts strongly against; a long runway adds at most one point, since cash alone is no reason to buy.</dd>
+      <dt data-auto="no">Business quality</dt><dd>For an established company: how much profit it earns on the money tied up in the business, how much of that profit arrives as cash, and how much cash is left after investment and share-based pay. A 10% return is neutral. A bank is judged on its return on equity alone.</dd>
+      <dt data-auto="no">Balance sheet</dt><dd>For an established company: how safe its finances are. It looks at debt against yearly earnings, how easily profit covers the interest, and whether the share count has grown over three years. It mostly warns: low debt adds at most one point, since it is no reason to buy. A bank is judged on its share count alone.</dd>
+      <dt data-auto="no">Progress</dt><dd>For a small bet with sales but no lasting profit: how far it moved toward paying its own way in its last fiscal year. It averages sales growth, the change in gross margin, how much of the extra sales reached operating profit, and whether it burned less cash. A pre-revenue company is judged on the checks it passed instead, which cannot be tried on the past.</dd>
+      <dt data-auto="no">Dilution in the score</dt><dd>For a small bet: how fast its number of shares grows, since each new share makes the existing ones a smaller part of the company. 10% more shares a year is neutral, faster growth counts against it, and a flat count adds at most one point.</dd>
+      <dt data-auto="no">Bench</dt><dd>The companies that could join the watchlist: the similar companies we already compare ours with, screened for a low price against their peers, a profit or cash, little debt and an industry that is not in decline. It ranks who to read next and says nothing about buying.</dd>
+      <dt data-auto="no">Market sector</dt><dd>One of the eleven broad groups the stock market is commonly divided into, such as health care or energy. We place each narrow industry in one, to show how widely the watchlist is spread.</dd>
+      <dt data-auto="no">Small bet</dt><dd>A company that does not pay its way yet, often with little or no revenue. It can grow a lot or fail, so any stake in it stays small.</dd>
+      <dt data-auto="no">200-day average</dt><dd>The average closing price of the last 200 trading days, about nine months. A share above it has been rising against its recent past, one below it falling. It describes the mood, not the value.</dd>
+      <dt data-auto="no">Short interest</dt><dd>The part of a company's freely traded shares that investors have borrowed and sold, betting the price will fall. A high figure means many expect trouble. We mark 20% or more. Exchanges publish it twice a month, with a delay.</dd>
+      <dt data-auto="no">Track record</dt><dd>How the decision score's verdicts did after they were given. Every refresh saves the scores; 3, 6 and 12 months later we compare each share with similar companies and with the world stock market.</dd>
+      <dt data-auto="no">View record</dt><dd>What followed each review that strengthened, weakened or mixed our view of a company: how the share did from the end of that review's month, after 3, 6, 12 months and longer, against similar companies and the world stock market. A strengthened view was right if the share did better, a weakened one if it did worse. It starts with the first research round (October 2026), months before scores were saved, so the judgement behind 30% of every score is measured sooner. It covers few reviews, and a review's month-end can fall weeks after the news it reacted to.</dd>
+      <dt data-auto="no">Rank correlation</dt><dd>Within one month, whether the shares a measure rated higher went on to do better than those it rated lower: 1 is a perfect match, 0 no link, below 0 the reverse. The table shows the average over the months.</dd>
+      <dt data-auto="no">Backtest</dt><dd>Trying a rule on the past as if it had been used then, with only the figures known at the time. It flatters the rule all the same: the companies are today's choice, so those that failed are missing.</dd>
+      <dt data-auto="no">Composite backtest</dt><dd>The parts of the decision score that can be graded from figures known at the time (own history, business quality, balance sheet, progress and dilution), combined on each company's weights today as the score combines them, and tried on past month-ends. It tests the weighting, not only each part. Its scores sit near the middle, so its rank correlation says more than its good and bad groups. Our thesis, the peers and the industry readings are left out: their past values are not on file. Neither this nor any backtest is used to set a weight or a threshold.</dd>
+      <dt data-also="percentile">Percentile</dt><dd>Where a value ranks among past values: the 10th percentile is lower than nine in ten of them, the 90th higher. Used to compare today's multiple with the company's own past.</dd>
+      <dt data-also="peers|peer median">Peer group</dt><dd>Five to eight listed companies with the same business and customers as this one, in the same region when the market is regional. The score compares the company with their median, and counts that reading only as far as the aggregated industry average agrees with it; it never compares with the rest of the watchlist. The aggregated averages (Damodaran, NYU Stern) come out once a year, in January, so one can be up to a year older than the peers' median; the page shows the month of each.</dd>
+      <dt data-also="cycle-adjusted|5-year average EBITDA">Cycle-adjusted</dt><dd>For a cyclical industry (shipping, steel), the multiple uses the average earnings of up to five years, so a boom year does not make the shares look cheap.</dd>
+      <dt data-also="long-term">Long-term trend</dt><dd>The structural outlook for the industry's profits over five to ten years: demand against the economy, capacity, regulation and technology. From strong headwind to strong tailwind.</dd>
+      <dt data-also="hype">Hype cycle</dt><dd>The market's mood around an industry over months, separate from its business: none, building, peak, deflating or washed out. Peak hype lowers the score because high expectations are already in the price; a washed-out mood raises it.</dd>
+      <dt data-auto="no" data-also="held">Position</dt><dd>Shares you own in a company. It is worked out from the buys and sells you recorded, never typed in directly.</dd>
+      <dt data-auto="no" data-also="cost basis|average cost">Cost</dt><dd>What the shares you still hold cost you, fees included. With several buys it is the average cost per share; selling some takes their share of the cost out.</dd>
+      <dt data-auto="no" data-also="gain">Unrealised gain</dt><dd>The value of a position at the last close minus its cost: a gain or loss on paper, which changes every day until you sell. In euros it also includes the currency's move since you bought. Dividends are not counted.</dd>
+      <dt data-auto="no">Realised gain</dt><dd>What a sale actually earned: the proceeds after the fee minus the cost of the shares sold.</dd>
+      <dt data-auto="no">Last close</dt><dd>The latest daily closing share price, in the currency the stock trades in, as of the last data refresh.</dd>
+      <dt data-auto="no">Ccy</dt><dd>The currency the stock trades in. Prices and price changes are in this currency; market cap is converted to euros.</dd>
+      <dt data-auto="no">Since first review</dt><dd>Share price change from the last close before our first review of the company (9 October 2026 for those followed from the start) to the last close. In the stock's own currency, without dividends.</dd>
+      <dt data-auto="no">Since the round before</dt><dd>Share price change to the last close from the close our previous review of the company used, the one before the latest round. For a company the latest round reviewed, it shows what the market did with the news that review covered. A round reviews only the companies with something new, so for a company it left untouched it is the move since our last review of it.</dd>
+      <dt data-auto="no">Financials to</dt><dd>The end of the financial period the ratios use. TTM is the trailing twelve months: from the company's own quarterly reports, or, marked Yahoo, from Yahoo Finance's last four quarters, used only where Yahoo's figures for the last fiscal year match the annual report. FY is the last full fiscal year, used where neither is available. A ratio whose figure has no trailing value yet (free cash flow, for most companies on Yahoo's quarters) stays on the fiscal year; the second line names it.</dd>
+      <dt data-auto="no">Date status</dt><dd>Confirmed means the company announced the date. A Yahoo estimate is Yahoo Finance's guess from past years and often moves. A trial registry estimate is when a clinical trial expects its main results, as its sponsor last posted it on ClinicalTrials.gov; sponsors move these often. Not confirmed is a date from our notes that the company has not announced.</dd>
+
+      <h4>Price and valuation</h4>
+      <dt data-also="market capitalisation|Mkt cap">Market cap</dt><dd>Market capitalisation: the share price times the number of shares. What the market pays for the whole of the company's equity.</dd>
+      <dt data-also="EV">Enterprise value</dt><dd>Market cap plus net debt: the price of the whole business, as if you bought the shares and took over the debt. It is negative when the company holds more net cash than its market cap.</dd>
+      <dt data-also="price/earnings|price-to-earnings">P/E</dt><dd>Price to earnings: market cap divided by yearly net profit. Roughly how many years of today's profit the price pays for. Lower is cheaper; a loss-making company has no meaningful P/E.</dd>
+      <dt>EV/EBITDA</dt><dd>Enterprise value divided by EBITDA. It prices the whole business, debt included, against what its operations earn, so companies with different debt compare more fairly than on P/E. Lower is cheaper.</dd>
+      <dt data-also="price-to-net-cash">Price to net cash</dt><dd>Market cap divided by net cash (cash and short-term investments less borrowings), for companies that live on the cash they raised. Below 1 the market values the company at less than its cash. Lower is cheaper.</dd>
+      <dt data-also="free cash flow yield">FCF yield</dt><dd>Free cash flow as a percentage of market cap: the cash the business produced per 100 of share price. Higher is cheaper.</dd>
+      <dt data-also="leverage">Net debt/EBITDA</dt><dd>Net debt divided by EBITDA, also called leverage: about how many years of operating earnings would repay the debt. Below 1 is light, above about 3 is heavy for most industries.</dd>
+      <dt data-also="52-week high|52-week low|52-week">52-week range</dt><dd>The lowest and highest share price of the past year. A position of 0% is the year's low and 100% the year's high. It shows mood and momentum, not whether a stock is cheap.</dd>
+      <dt data-also="200-day|50-day|50-day average|200-day average">Moving average</dt><dd>The average share price over the last 50 or 200 trading days. Traders read a price below its 200-day average as a downtrend.</dd>
+      <dt data-also="multiples">Multiple</dt><dd>A price ratio such as P/E or EV/EBITDA: how many times its earnings a company trades at.</dd>
+      <dt data-also="valuation open|valuation status">Valuation</dt><dd>The work of deciding what a share is worth, from normal earnings, comparable companies and a downside case. "Valuation open" means that work has not been done, so there is no conclusion on price.</dd>
+      <dt data-also="price targets|target price">Price target</dt><dd>A bank or broker analyst's estimate of where the share price should be in about a year. It is an opinion, and targets differ widely.</dd>
+      <dt data-also="downgraded|downgrades|upgrade|upgraded|Overweight|Outperform|Equal Weight|Hold rating">Downgrade</dt><dd>Broker analysts rate shares with labels such as Buy, Hold, Overweight or Underperform. An upgrade or downgrade is a change of that rating, which can move the price on the day.</dd>
+      <dt data-also="consensus estimate|consensus estimates">Consensus</dt><dd>The average of what bank and broker analysts expect a company to report. A "beat" is a result above it, a "miss" one below.</dd>
+      <dt>ETF</dt><dd>Exchange-traded fund: a fund that tracks an index and trades like a share. SPY tracks the S&P 500 and QQQ the Nasdaq-100; the notes use them to tell a company's move from the market's.</dd>
+
+      <h4>Results and accounts</h4>
+      <dt data-also="sales">Revenue</dt><dd>The money a company takes in from customers before any costs.</dd>
+      <dt data-also="operating profit|operating income">EBIT</dt><dd>Earnings before interest and tax: profit from running the business, also called operating profit.</dd>
+      <dt>EBITA</dt><dd>EBIT before amortisation of acquired intangibles, a profit measure some industrial groups use to leave out accounting charges from past takeovers.</dd>
+      <dt data-also="adjusted EBITDA|adj. EBITDA">EBITDA</dt><dd>Earnings before interest, tax, depreciation and amortisation: operating profit with the wear on assets added back. A rough measure of the cash the operations generate. Here write-downs (impairments of goodwill and other assets) are added back too, and one-off gains (a business sold, a bargain purchase) are left out, for our companies and their peers alike, so a one-time event does not make a company look cheap or dear.</dd>
+      <dt data-also="EBIT margin|margin|margins">Operating margin</dt><dd>Operating profit as a percentage of revenue: how many cents of each unit of sales are left after running costs. Higher means more pricing power or better cost control.</dd>
+      <dt data-also="FCF">Free cash flow</dt><dd>Cash from operations minus capital spending: what is left to pay dividends, buy back shares or repay debt.</dd>
+      <dt data-also="capital expenditure|capital spending">Capex</dt><dd>Capital expenditure: money spent on long-lived assets such as ships, plants or data centres.</dd>
+      <dt>Net debt</dt><dd>Borrowings minus cash and short-term investments (deposits and securities held like cash). Negative net debt means the company holds more cash than it owes.</dd><dt>Net cash</dt><dd>Cash and short-term investments minus borrowings: negative net debt. When a company's net cash is above its market cap, its enterprise value is negative: the market values the business below nothing, and the decision score counts that as the cheapest price there is.</dd>
+      <dt>Working capital</dt><dd>Money tied up in day-to-day business: stock and unpaid customer bills, minus unpaid supplier bills. Releasing it lifts cash flow once, not every year.</dd>
+      <dt data-also="earnings per share">EPS</dt><dd>Earnings per share: net profit divided by the number of shares.</dd>
+      <dt data-also="non-GAAP">GAAP</dt><dd>The official US accounting rules. "Non-GAAP" or "adjusted" figures are the company's own version that leaves out items such as share-based pay, so they look better than GAAP.</dd>
+      <dt>IFRS</dt><dd>The international accounting rules most European companies report under.</dd>
+      <dt data-also="underlying">Adjusted</dt><dd>A figure the company has cleaned of items it calls one-off or non-cash. Useful for trends, but the company chooses what to leave out.</dd>
+      <dt data-also="guide|guided|outlook">Guidance</dt><dd>The company's own forecast for the coming quarter or year. Raising or cutting it often moves the share price more than the results do.</dd>
+      <dt data-also="organic growth">Organic</dt><dd>Growth from the existing business, leaving out companies bought or sold and, usually, currency swings.</dd>
+      <dt data-also="year on year|year-on-year|year over year|YoY">y/y</dt><dd>Year on year: compared with the same period a year earlier.</dd>
+      <dt data-also="trailing twelve months|trailing">TTM</dt><dd>Trailing (or last) twelve months: the sum of the latest four quarters, which is more current than the last annual report.</dd>
+      <dt data-also="FY2025|FY2026|FY2027|fiscal year|fiscal 2027|fiscal 2026">FY</dt><dd>Fiscal year: the company's own accounting year, which need not match the calendar year.</dd>
+      <dt data-also="Q2|Q3|Q4|H1|H2">Q1</dt><dd>Q1 to Q4 are the four quarters of a company's fiscal year; H1 and H2 are its two halves.</dd>
+      <dt data-also="bp|basis points|basis point">bps</dt><dd>Basis points: hundredths of a percentage point. 50 bps is 0.5 percentage points.</dd>
+      <dt data-also="orders received">Order intake</dt><dd>The value of new orders signed in a period. It leads revenue, because orders turn into sales later.</dd>
+      <dt data-also="order backlog|order book">Backlog</dt><dd>Orders signed but not yet delivered or billed: the revenue already secured for coming periods.</dd>
+      <dt>Book-to-bill</dt><dd>Order intake divided by revenue. Above 1, the backlog is growing; below 1, the company bills faster than it wins new work.</dd>
+      <dt data-also="run rate">Run-rate</dt><dd>What a recent period's figure would amount to over a full year if it simply continued.</dd>
+      <dt data-also="synergy">Synergies</dt><dd>Cost savings or extra sales a company expects from combining with one it bought.</dd>
+
+      <h4>Shareholders and markets</h4>
+      <dt data-also="dividends|payout">Dividend</dt><dd>Cash a company pays its shareholders per share, usually from profit.</dd>
+      <dt data-also="ex-dividend date|ex dividend">Ex-dividend</dt><dd>The first day a share trades without the right to the coming dividend. The price normally falls by about the dividend that day, which is not a real loss.</dd>
+      <dt data-also="buyback|buy-backs|buybacks|share buy-back|share buyback">Buy-back</dt><dd>A company buying its own shares in the market, which leaves fewer shares and so a larger slice of profit for each remaining one.</dd>
+      <dt data-also="dilutive|diluted|diluted shares">Dilution</dt><dd>New shares shrink each existing shareholder's slice of the company. "Diluted" share counts include shares that options, warrants and convertibles would add.</dd>
+      <dt data-also="warrant">Warrants</dt><dd>Rights to buy new shares from the company at a set price. When used they bring in cash but dilute existing shareholders.</dd>
+      <dt data-also="all-stock deal">All-stock</dt><dd>A takeover paid for with the buyer's own new shares, not cash. It avoids debt but dilutes the buyer's shareholders.</dd>
+      <dt data-also="managers' transactions|directors' dealings|Form 4|insider trade">Insider trades</dt><dd>Share purchases and sales by a company's own directors and managers, which they must report (in the US on a Form 4). Buying is read as confidence.</dd>
+      <dt data-also="10-Q|10-K">8-K</dt><dd>US company filings with the regulator: an 8-K announces a material event such as results, a 10-Q is the quarterly report and a 10-K the annual one.</dd>
+      <dt data-also="ad-hoc">Ad hoc</dt><dd>In Germany, a mandatory immediate announcement of price-sensitive news, such as results far from expectations.</dd>
+      <dt>Trading update</dt><dd>A short statement of key figures published between or just before full results.</dd>
+      <dt>Special Committee</dt><dd>A group of independent directors a board sets up to judge a takeover offer without the people who have a stake in it.</dd>
+      <dt>IRR</dt><dd>Internal rate of return: the yearly return a project is expected to earn on the money invested in it.</dd>
+
+      <!-- glossary -->
+    </dl>
+  </details>
+
+  <details class="wrl-details" id="notes">
+    <summary>How the views and ratios are worked out</summary>
+    <p><b>Views</b> come from each company's research notes, where every review records whether it strengthened, weakened or mixed the thesis, or left it unchanged, and a review that moved it names its grounds. The last change carries forward through unchanged reviews, so a company stays "weakened" until a later review says otherwise. <b>Checks</b> are what the notes say each thesis waits for; a round judges them once the report that answers them is out.</p>
+    <p><b>Ratios</b> use the latest close and the most recent filed financials: annual figures for most European companies, trailing twelve months where quarterly filings exist. P/E is market cap over net income, EV/EBITDA is market cap plus net debt over EBITDA, and FCF yield is free cash flow over market cap. A bank's or broker's free cash flow moves with its trading book, so its FCF yield says little.</p>
+    <p><b>Sources</b>: the research pages for the notes and reported figures; watchlist-data for prices (Twelve Data, Yahoo Finance, Euronext), ECB FX rates and filed financials (SEC, ESEF, hand-entered from annual reports). The glossary definitions were written for this page.</p>
+  </details>
+
+  <div class="wrl-termtip" id="wrl-termtip" role="tooltip" data-draw="term-tip"></div>
+</div>
+
+<script src="common.js"></script>
+
+<script src="glossary-navigation.js"></script>
+
+<script src="briefing-health.js"></script>
+
+<script src="company.js"></script>
+
+<script src="compare-history.js"></script>
+
+<script src="track-record.js"></script>

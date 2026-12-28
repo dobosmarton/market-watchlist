@@ -1,0 +1,124 @@
+# How strong a source is, by the host of its link. A claim takes the weakest class of its links,
+# and a check judged on a weak source is named by `wl round verdicts`.
+#
+# primary    the company's own site or release, a filing or exchange notice service, a
+#            regulator or government body, a trial registry, a meeting's abstracts, the
+#            publisher of an index or statistic, a newswire that carries a release word for word
+# secondary  edited press and market-data sites
+# weak       AI-written summaries, transcripts by aggregators, forums and blogs. A host that
+#            is in no list is weak too.
+#
+# An entry is a host, which also matches its subdomains (sec.gov matches www.sec.gov), or a
+# host and path, which may hold * wildcards (fool.com/earnings/call-transcripts). The longest
+# entry that matches a link decides its class, so a path can class part of a host apart.
+#
+# This list is public and holds general sources only. The companies' own sites, and any host you
+# judge yourself, go into source_classes.yaml in the workspace: the same three lists, read after
+# this one, which win where both name a host.
+
+primary:
+  # filings, exchange notices and newswires
+  - sec.gov
+  - newsweb.oslobors.no
+  - view.news.eu.nasdaq.com
+  - live.euronext.com
+  - eqs-news.com
+  - mfn.se
+  - businesswire.com
+  - prnewswire.com
+  - globenewswire.com
+  - newsfilecorp.com
+  - accesswire.com
+  - cision.com
+  - news.cision.com
+  # regulators, governments and courts
+  - fda.gov
+  - ema.europa.eu
+  - ec.europa.eu
+  - federalregister.gov
+  - bundesnetzagentur.de
+  - bafin.de
+  - bundesanzeiger.de
+  - oag.ca.gov
+  - finanstilsynet.no
+  - finanstilsynet.dk
+  - courtlistener.com
+  # trial registries, meetings and journals
+  - clinicaltrials.gov
+  - euclinicaltrials.eu
+  - clinicaltrialsregister.eu
+  - isrctn.com
+  - ash.confex.com
+  - ashpublications.org
+  - meetings.asco.org
+  - ascopubs.org
+  - esmo.org
+  - annalsofoncology.org
+  - nejm.org
+  - thelancet.com
+  - aacrjournals.org
+  # publishers of an index or statistic
+  - stoxx.com
+  - drewry.co.uk
+
+secondary:
+  # market data and analyst-rating lists
+  - stockanalysis.com
+  - finance.yahoo.com
+  - tradingeconomics.com
+  - finanznachrichten.de
+  - borskollen.se
+  - beursgenoten.nl
+  - marketscreener.com
+  # edited press
+  - borsvarlden.com
+  - proinvestor.com
+  - hartpunkt.de
+  - aljazeera.com
+  - reuters.com
+  - bloomberg.com
+  - ft.com
+  - wsj.com
+  - cnbc.com
+  - fool.com
+  - biospace.com
+  - fiercebiotech.com
+  - endpts.com
+  - statnews.com
+  - onclive.com
+  - clinicaltrialsarena.com
+  - raps.org
+  - container-news.com
+  - news.metal.com
+  - 247wallst.com
+  - finimize.com
+  - boerse-express.com
+  - boersen-zeitung.de
+  - aktiencheck.de
+  - defensedaily.com
+  - financialcontent.com
+  - inderes.dk
+  - finviz.com
+  - seekingalpha.com/pr
+  - tipranks.com/news/the-fly
+
+weak:
+  # AI-written news and summaries
+  - investing.com
+  - gurufocus.com
+  - goldesel.de
+  - ad-hoc-news.de
+  - stocktitan.net
+  - longbridge.com
+  - tradingview.com/news
+  - tipranks.com
+  # transcripts by aggregators
+  - fool.com/earnings/call-transcripts
+  - stockanalysis.com/stocks/*/transcripts
+  - quartr.com
+  - seekingalpha.com
+  # forums and blogs
+  - stocktwits.com
+  - reddit.com
+  - tikr.com
+  - zerohedge.com

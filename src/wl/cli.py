@@ -16,6 +16,7 @@ from wl.http import make_client
 from wl.log import configure_logging
 from wl.marts import build_marts
 from wl.pipeline import Job, closing_line, run_late_prices, run_refresh
+from wl.rounds.cli import app as rounds
 from wl.settings import Settings
 from wl.sources.gleif import lei_for_isin
 from wl.store import Store
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
     from wl.config import Company, Watchlist
 
 app = typer.Typer(no_args_is_help=True, help="Watchlist data pipeline.")
+app.add_typer(rounds, name="round")
 
 
 class What(StrEnum):

@@ -3,5 +3,19 @@
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true, "root": ".." },
   "formatter": { "indentStyle": "space", "lineWidth": 100 },
   "linter": { "rules": { "preset": "recommended" } },
+  "overrides": [
+    {
+      "includes": ["dashboard/**/*.html"],
+      "linter": {
+        "rules": {
+          "a11y": { "noNoninteractiveTabindex": "off", "useSemanticElements": "off" }
+        }
+      }
+    },
+    {
+      "includes": ["dashboard/**/*.css"],
+      "linter": { "rules": { "style": { "noDescendingSpecificity": "off" } } }
+    }
+  ],
   "assist": { "actions": { "source": { "organizeImports": "on" } } }
 }

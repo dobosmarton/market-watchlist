@@ -154,5 +154,14 @@
   the backtests, which only try today's companies). Jobs skip
   it unless `CompanyJob.with_retired`. Every change to the list is a row of `selection_log`;
   the owner's own have the rule `owner`, which the round's limits never count.
+- Research rounds (`wl.rounds`, the `wl round` commands) work on the owner's private workspace
+  (`WL_WORKSPACE_DIR`: company pages, event notes, round folders), which is no part of this repo.
+  To run a round, follow `docs/research-round/README.md`; `briefs/` there holds what each agent
+  gets, so a change to what a check expects changes the brief too. `wl.rounds` reads the store and
+  the marts and never writes them, and nothing in it talks to the network.
+- The dashboard's page is `ui/dashboard/` (plain scripts, linted by Biome, not built); its data
+  come from `wl.rounds.dashboard`. Words about a particular company (glossary entries, source
+  hosts) go in the workspace's own files, never here.
+- Run `wl round names` before a commit: this repo is public and the watchlist is not.
 - Do not commit `.env`, `data/`, `exports/`, `financials/`, `research/`, `industries/`,
   `candidates/`, `selection.yaml` or `trades.yaml`.

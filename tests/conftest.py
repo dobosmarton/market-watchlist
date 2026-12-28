@@ -87,6 +87,10 @@ def settings(tmp_path: Path) -> Settings:
         trades_path=tmp_path / "trades.yaml",
         candidates_dir=tmp_path / "candidates",
         selection_path=tmp_path / "selection.yaml",
+        research_dir=tmp_path / "research",
+        industries_dir=tmp_path / "industries",
+        workspace_dir=tmp_path / "workspace",
+        dashboard_dir=tmp_path / "dashboard",
         sec_user_agent="wl-tests test@example.com",
         twelvedata_api_key=SecretStr("test-key"),
         _env_file=None,  # pyright: ignore[reportCallIssue]
