@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
 
+from tests.test_check_dates import YEAR_END, check, confirmed, store_dates, yahoo
 from tests.test_scores import with_peers
 from wl.models import CalendarEvent
 from wl.rounds.dashboard import events, list_health, page_rows, scores, track_record
@@ -21,6 +22,7 @@ from .conftest import PAGE, put
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from wl.models import Check
     from wl.rounds.workspace import Workspace
     from wl.store import Store
 
@@ -247,6 +249,38 @@ def test_the_calendar_gives_an_event_its_note(
     )
     found = {str(row["date"]): row["why"] for row in events.calendar(sources)}
     assert found["2027-05-07"] == "First guidance."
+
+
+# ---------------------------------------------------------------- the checks
+@pytest.mark.parametrize(
+    ("asked", "event", "shown"),
+    [
+        pytest.param(
+            check(results_for=YEAR_END), yahoo(RESULTS), (RESULTS, "results", True), id="estimate",
+        ),
+        pytest.param(
+            check(results_for=YEAR_END), confirmed(RESULTS), (RESULTS, "results", False),
+            id="confirmed",
+        ),
+        pytest.param(
+            check(results_for=date(2027, 6, 30)), yahoo(RESULTS), (None, "results", None),
+            id="a period without a date yet",
+        ),
+        pytest.param(check(), yahoo(RESULTS), (None, None, None), id="undated"),
+    ],
+)  # fmt: skip
+def test_a_check_says_what_answers_it_and_when(
+    sources: Sources, asked: Check, event: CalendarEvent, shown: tuple[object, ...]
+) -> None:
+    store_dates(sources.store, [asked], [event])
+    [row] = events.checks(sources)
+    assert (row["date"], row["answered_by"], row["estimated"]) == shown
+
+
+def test_a_check_past_its_day_is_overdue(sources: Sources) -> None:
+    store_dates(sources.store, [check(due=TODAY - timedelta(days=1)), check("second", due=TODAY)])
+    acme = next(row for row in list_health.company_health(sources) if row["slug"] == "acme")
+    assert acme["overdue_checks"] == 1
 
 
 # ---------------------------------------------------------------- the list and the track record

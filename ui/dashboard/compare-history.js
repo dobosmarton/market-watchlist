@@ -456,7 +456,7 @@
   dash.draw("check-rows", (tbody) => {
     tbody.replaceChildren();
     const stance = W.byKey("stance_now");
-    const open = W.rows("checks").filter((c) => c.status === "open");
+    const open = W.openChecks();
     if (!open.length) {
       const td = tbody.insertRow().insertCell();
       td.colSpan = 4;
@@ -480,10 +480,7 @@
       if (s) view.append(W.chip(s));
       else view.textContent = "—";
       W.text(cell(null, "wrl-left wrl-wrap"), c.question, seen);
-      cell(
-        c.due ? W.fullDay(W.parse(c.due)) : "Not announced",
-        c.due ? "wrl-left" : "wrl-left wrl-muted",
-      );
+      cell(W.answerLine(c), c.date ? "wrl-left" : "wrl-left wrl-muted");
     }
   });
 })();

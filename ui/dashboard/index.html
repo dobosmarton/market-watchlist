@@ -97,6 +97,7 @@
           <p data-draw="cal-why" data-source="calendar">—</p>
           <p class="wrl-label">What we are looking for</p>
           <p data-draw="cal-watch" data-source="calendar">—</p>
+          <div data-draw="cal-checks" data-source="checks"></div>
           <div class="wrl-row" data-draw="cal-actions"></div>
         </article>
         <div class="wrl-months" data-draw="cal-grid" data-source="calendar stance_now"></div>
@@ -111,7 +112,7 @@
     <section class="wrl-section" id="agenda">
       <h2 class="wrl-h2">Agenda: every date, with why it matters</h2>
       <p class="wrl-caption">The same dates in order, including those beyond the months shown above.</p>
-      <ul class="wrl-list wrl-agenda" data-draw="cal-agenda" data-source="calendar stance_now"></ul>
+      <ul class="wrl-list wrl-agenda" data-draw="cal-agenda" data-source="calendar stance_now checks"></ul>
     </section>
   </section>
 
@@ -453,7 +454,7 @@
               <th class="wrl-left" data-field="company">Company</th>
               <th class="wrl-left" data-source="stance_now" data-field="standing">Our view</th>
               <th class="wrl-left" data-field="question">Check</th>
-              <th class="wrl-left" data-field="due">Due</th>
+              <th class="wrl-left" data-field="date">Answered</th>
             </tr>
           </thead>
           <tbody data-draw="check-rows"></tbody>
@@ -631,8 +632,9 @@
       <dt data-auto="no" data-also="round">Research round</dt><dd>One pass over the watchlist: the analysts review in full each company with something new since its own last review, such as results, a check falling due, a dated event or filing, a large price move or a holding, and any company not reviewed for 45 days; they update its page and say whether the thesis moved. The other companies are left untouched and keep the date of their last review.</dd>
       <dt>Thesis</dt><dd>What has to be true for the company to be a good investment, written as a sentence or two that later results can confirm or contradict.</dd>
       <dt data-auto="no">Check</dt><dd>A specific question with a threshold that a coming report can answer, such as "Q4 orders at or above 1.2bn". A round marks it passed, partly passed or failed once the answer is published.</dd>
+      <dt data-auto="no">Next answers</dt><dd>The next day that can answer some of our open checks on the company, and how many of them. A check about a period's results waits for that report, so its day moves when the report does; it is an estimate until the company confirms it. A check with no date waits for news, such as a court ruling. An overdue one is past its day, and the next round judges it.</dd>
       <dt data-auto="no">Grounds</dt><dd>What a change of our view rests on, named in the research notes: checks written before the report that answered them and judged once it came out, a named event with its source, or both. A review may strengthen, weaken or mix the view only on grounds; with nothing to cite, the view stays unchanged.</dd>
-      <dt data-auto="no">Decision score</dt><dd>A score from 0 to 100 for each company, 50 being neutral. Each company is scored on one of three rulesets, each part a fair comparison. An established company weighs our thesis (30%), the quality of its business (20%), today's price multiple against the company's own history (15%) and against its industry's peers (15%), the strength of its balance sheet (10%), the industry's long-term trend (5%) and its hype cycle (5%). An emerging company weighs our thesis (30%), its progress over its last fiscal year (20%), how long its cash lasts (15%), its peers (15%), how fast its share count grows (10%), the trend (5%) and hype (5%). A pre-revenue company weighs our thesis (30%), its funding (20%), its progress, read from our research checks (20%), dilution (10%), peers (10%), the trend (5%) and hype (5%). From 65 it says consider buying, up to 35 consider selling, hold in between; an established company without a profit in each of its last three years needs 75 to buy. A company whose thesis weakened, or is still open because no research round has formed our view, never scores buy; an open one that would says research first. Emerging and pre-revenue companies are small bets: start small, add only on proof. The line under a verdict says when it last changed and because of what: the company, its price, its peers, or our own data and rules, which say nothing new about the company. It is a screen on our research and filed figures, not a finished valuation.</dd>
+      <dt data-auto="no">Decision score</dt><dd>A score from 0 to 100 for each company, 50 being neutral. Each company is scored on one of three rulesets, each part a fair comparison. An established company weighs our thesis (30%), the quality of its business (20%), today's price multiple against the company's own history (15%) and against its industry's peers (15%), the strength of its balance sheet (10%), the industry's long-term trend (5%) and its hype cycle (5%). An emerging company weighs our thesis (30%), its progress over its last fiscal year (20%), how long its cash lasts (15%), its peers (15%), how fast its share count grows (10%), the trend (5%) and hype (5%). A pre-revenue company weighs our thesis (30%), its funding (20%), its progress, read from our research checks (20%), dilution (10%), peers (10%), the trend (5%) and hype (5%). From 65 it says consider buying, up to 35 consider selling, hold in between; an established company without a profit in each of its last three years needs 75 to buy. A company whose thesis weakened, or is still open because no result or event has moved our view yet, never scores buy. An open one that would says research first, or wait for results once we have reviewed it more than once. Emerging and pre-revenue companies are small bets: start small, add only on proof. The line under a verdict says when it last changed and because of what: the company, its price, its peers, or our own data and rules, which say nothing new about the company. It is a screen on our research and filed figures, not a finished valuation.</dd>
       <dt data-auto="no">Verdict review</dt><dd>After a verdict changes, a review argues against the new one as hard as the facts allow. Stands: the verdict held up. Fragile: it rests on one part of the score, or on one similar company. Artefact: something on our side moved it, not the company: a rule of the score, an error in our data, or what we compare the company with. A review never changes a score.</dd>
       <dt data-auto="no">Ruleset</dt><dd>Which parts and weights a company's decision score uses, from a screen of its own figures unless we set it: established, for a company with a profit or positive free cash flow in most of its last three years; emerging, for one with revenue of at least EUR 50m that does not yet pay its way; or pre-revenue, for one below that.</dd>
       <dt data-auto="no" data-also="cash runway|runway">Funding</dt><dd>For a company that burns cash: how many years its cash and short-term investments last at its yearly burn (operating cash flow less capex), from its filed figures. Two years is neutral and under a year counts strongly against; a long runway adds at most one point, since cash alone is no reason to buy.</dd>

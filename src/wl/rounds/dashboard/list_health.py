@@ -126,8 +126,8 @@ def company_health(sources: Sources) -> list[Row]:
             WHERE NOT planned AND NOT derivative AND trade_date >= ?
             GROUP BY slug
         ), overdue AS (
-            SELECT slug, count(*) AS checks FROM raw_checks
-            WHERE status = 'open' AND due < ? GROUP BY slug
+            SELECT slug, count(*) AS checks FROM check_dates
+            WHERE status = 'open' AND date < ? GROUP BY slug
         ), days AS (
             SELECT slug, count(*) AS price_days FROM raw_prices GROUP BY slug
         ), gaps AS (

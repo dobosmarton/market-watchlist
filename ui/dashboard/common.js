@@ -148,8 +148,41 @@ window.WRL = (() => {
       cite(el("span", null, text), "scores", "review_note", score.slug),
     );
   };
-  // what stands under a verdict: when and why it last changed, and its review
-  const verdictLines = (score) => [verdictSince(score), verdictReview(score)].filter(Boolean);
+  const openChecks = (slug) =>
+    rows("checks").filter((c) => c.status === "open" && (!slug || c.slug === slug));
+  const openCount = (n) => `${n} open ${n === 1 ? "check" : "checks"}`;
+  const overdue = (c) => Boolean(c.date) && parse(c.date) < today();
+  // what answers a check, in words: "the results around 23 Feb 2027 (estimate)"
+  const answer = (c) => {
+    if (!c.date) return `the results for the period to ${fullDay(parse(c.results_for))}`;
+    const when = fullDay(parse(c.date));
+    if (c.answered_by === "day") return when;
+    return c.estimated ? `the results around ${when} (estimate)` : `the results on ${when}`;
+  };
+  // when an open check is answered, as a line of its own
+  const answerLine = (c) => {
+    if (!c.answered_by) return "No date: waits for news";
+    const line = `${c.answered_by === "day" ? "by" : "with"} ${answer(c)}`;
+    if (overdue(c)) return `Overdue: was due ${line}`;
+    return `${capitalized(line)}${c.date ? "" : ", no date yet"}`;
+  };
+  // the next day that answers open checks of a company, and how many of them it answers
+  const nextAnswers = (slug) => {
+    const open = openChecks(slug);
+    if (!open.length) return null;
+    const ahead = open.filter((c) => c.date && !overdue(c));
+    const next = d3.least(ahead, (a, b) => d3.ascending(a.date, b.date));
+    const answered = ahead.filter((c) => c.date === next?.date).length;
+    const all = openCount(open.length);
+    const text = next ? `${answer(next)}, for ${answered} of ${all}` : `no date yet for ${all}`;
+    const late = open.filter(overdue).length;
+    const shown = el("span", null, late ? `${text}; ${late} overdue` : text);
+    shown.dataset.source = "checks";
+    return termLine("Next answers", ": ", shown);
+  };
+  // what stands under a verdict: when and why it last changed, its review, and what comes next
+  const verdictLines = (score) =>
+    [verdictSince(score), verdictReview(score), nextAnswers(score?.slug)].filter(Boolean);
   const PARTS = [
     { key: "thesis", label: "Thesis" },
     { key: "quality", label: "Business quality" },
@@ -300,6 +333,9 @@ window.WRL = (() => {
     grounds,
     verdictChip,
     verdictLines,
+    openChecks,
+    openCount,
+    answerLine,
     PARTS,
     METRIC,
     RULESET,

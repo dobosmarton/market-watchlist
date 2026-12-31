@@ -13,7 +13,8 @@ the round date:
 - reported: it reported after its last review (a standing research/review_due signal);
 - results: a quarter's EPS beat or missed the consensus by the mart's limit, dated in the
   window (estimates/results_beat, results_miss);
-- check_due: a check that was open when the round began is due by the round date;
+- check_due: a check that was open when the round began is due by the round date, on its own day
+  or with the results it waits for (marts.check_dates);
 - event: a confirmed event from our research notes is dated in the window;
 - trial: the trial registry changed a trial's status or primary completion, or posted its
   results, in the window (trial/trial_status, trial_date_moved, trial_results_posted);
@@ -296,12 +297,21 @@ def upcoming(facts: Facts, round_date: date) -> tuple[Item, ...]:
         start=round_date + timedelta(days=1), end=round_date + timedelta(days=UPCOMING_DAYS)
     )
     events = [Item(e.date, e.title) for e in facts.events if e.confirmed and ahead.holds(e.date)]
-    checks = [
-        Item(c.due, f"check `{c.id}` due")
-        for c in facts.checks
-        if c.due and ahead.holds(c.due) and _open_at(c, round_date)
-    ]
+    checks = _checks_in(ahead, facts.checks, round_date)
     return tuple(sorted([*events, *checks], key=lambda i: i.date))
+
+
+def _checks_in(window: Window, checks: Sequence[Check], round_date: date) -> list[Item]:
+    """Return one item for each day with checks due: a report can answer many."""
+    due = [
+        (c.due, c.id) for c in checks if c.due and window.holds(c.due) and _open_at(c, round_date)
+    ]
+    days = sorted({when for when, _ in due})
+    return [Item(d, _due_title([check_id for when, check_id in due if when == d])) for d in days]
+
+
+def _due_title(ids: Sequence[str]) -> str:
+    return f"check `{ids[0]}` due" if len(ids) == 1 else f"{len(ids)} checks due"
 
 
 # ---------------------------------------------------------------- the store
@@ -360,7 +370,8 @@ def _signals(store: Store) -> dict[str, tuple[Signal, ...]]:
 
 def _checks(store: Store) -> dict[str, tuple[Check, ...]]:
     rows = store.query(
-        "SELECT slug, id, question, due, status, judged FROM raw_checks ORDER BY slug, due, id"
+        "SELECT slug, id, question, date AS due, status, judged FROM check_dates "
+        "ORDER BY slug, due, id"
     )
     return {
         slug: tuple(

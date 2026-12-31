@@ -1089,6 +1089,11 @@
   gap: var(--cds-gap-lg);
   align-items: start;
 }
+.wrl-questions {
+  margin: 0;
+  padding-left: 1.2em;
+  list-style: disc;
+}
 .wrl-cal-detail {
   max-width: none;
   min-height: 200px;

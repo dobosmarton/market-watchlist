@@ -258,10 +258,12 @@ between. An established company without a profit in each of its last three fisca
 (not `settled` in `profile`: a turnaround, a company established on its cash flow alone, a
 shorter record) needs 75 for buy, as the less certain its figures, the wider the margin a
 buy should ask for. Buy needs a view your research has formed: an open or a weakened thesis never scores
-it, and an open one whose score reaches buy says "research first" instead (also a `research`
-row in the signals). Without the thesis and one valuation part (own history or peers) there
-is no verdict, in every ruleset. The weights sit in `transform/models/score_weights.sql`,
-the thresholds at the top of `score_parts.sql` and `scores.sql`.
+it. An open one whose score reaches buy says "research first" instead, or "wait for results"
+once you have reviewed it more than once: the research is done and the evidence is not out
+(also a `research` or `waiting` row in the signals). Without the thesis and one valuation part
+(own history or peers) there is no verdict, in every ruleset. The weights sit in
+`transform/models/score_weights.sql`, the thresholds at the top of `score_parts.sql` and
+`scores.sql`.
 
 What feeds it:
 
@@ -659,10 +661,14 @@ thing worth a look, computed from the stored data whenever the marts build.
 - calendar: results days and ex-dividend and dividend dates from Yahoo Finance. `signals`
   shows them up to `ahead` days on (30 by default), so "who reports in the next two weeks?"
   is one call. Yahoo's dates are estimates, and once a company has reported Yahoo keeps that
-  day until it knows the next one, so a past results row is the day it reported;
-- research: from your notes, a review that strengthened, weakened or mixed a thesis, an open
-  check falling due, and `review_due`, a standing row for a company that reported after its
-  last review;
+  day until it knows the next one, so a past results row is the day it reported. A date in
+  your notes replaces Yahoo's once it is `confirmed`; an estimate in your notes gives way to
+  Yahoo's, which moves when the company's plans do;
+- research: from your notes, a review that strengthened, weakened or mixed a thesis,
+  `check_due`, the open checks a results day answers or one with a day of its own, and
+  `review_due`, a standing row for a company that reported after its last review. A check
+  names the period whose results answer it (`results_for`), and the `check_dates` view takes
+  the day from the calendar;
 - position: from your trades and notes together. For a company you hold: a review that moved
   its thesis while you held it (`holding_weakened`, `holding_mixed`, `holding_strengthened`),
   a check that failed or only partly passed (`holding_check_failed`, `holding_check_partly`),
@@ -682,7 +688,8 @@ Every row also says whether you hold the company (`held`); those rows come first
 
 The thresholds sit at the top of `transform/models/signals.sql`, and the detail behind them is
 in the `price_signals`, `fundamental_signals`, `year_on_year`, `insider_trades`, `calendar`,
-`research`, `positions` and `trades` views and `raw_filings`, `raw_reviews` and `raw_checks`.
+`research`, `check_dates`, `positions` and `trades` views and `raw_filings`, `raw_reviews` and
+`raw_checks`.
 
 **Charts.** In Claude Desktop, `prices`, `financials` and `valuation` render as charts in the
 conversation, through [MCP Apps](https://modelcontextprotocol.io/specification/draft/extensions/apps):

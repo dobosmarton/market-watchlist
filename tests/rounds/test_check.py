@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 
 import pytest
@@ -12,6 +12,7 @@ import pytest
 from wl.rounds import check as steps
 from wl.rounds.dashboard.build import DATASETS
 from wl.rounds.folder import DASHBOARD_MANIFEST, Pass, passes_of
+from wl.store import Store
 
 from .conftest import ROUND, put, watchlist_yaml
 
@@ -46,8 +47,10 @@ def checkout(workspace: Workspace) -> Workspace:
 # ---------------------------------------------------------------- the whole check
 @pytest.mark.usefixtures("noted_file")
 def test_a_passing_check_is_recorded(checkout: Workspace, round_: Round) -> None:
+    with Store.open(checkout.settings) as store:
+        store.query("DELETE FROM raw_checks")  # the example's are long past their day by the round
     lines = steps.check(checkout, round_, NOW).lines()
-    assert [line.split()[0] for line in lines] == ["pass"] * 4 + ["skip"] + ["pass"] * 2
+    assert [line.split()[0] for line in lines] == ["pass"] * 5 + ["skip"] + ["pass"] * 2
     assert passes_of(round_) == (Pass(NOW, skipped=("verdicts",)),)
 
 
@@ -115,6 +118,23 @@ def test_a_flagged_industry_file_fails(workspace: Workspace, round_: Round) -> N
     put(workspace.settings.industries_dir / "gadgets.yaml", "metric: price_cash\n")
     result = steps.industries(workspace, round_, TODAY)
     assert (result.outcome, result.summary) == ("fail", "1 of 2 flagged")
+
+
+# ---------------------------------------------------------------- the open checks
+@pytest.mark.usefixtures("noted_file")
+def test_the_open_checks_are_counted_with_those_that_have_no_date(workspace: Workspace) -> None:
+    result = steps.open_checks(workspace, workspace.round(date(2027, 2, 12)), TODAY)
+    assert (result.outcome, result.summary) == ("pass", "4 open, 1 without a date")
+
+
+@pytest.mark.usefixtures("noted_file")
+def test_an_open_check_whose_day_has_passed_fails(workspace: Workspace) -> None:
+    result = steps.open_checks(workspace, workspace.round(ROUND), TODAY)
+    assert (result.outcome, result.output) == ("fail", (
+        "acme: cash-conversion, with the results of 2027-02-12",
+        "acme: q4-orders, with the results of 2027-02-12",
+        "acme: margin-target, due by 2027-03-03",
+    ))  # fmt: skip
 
 
 # ---------------------------------------------------------------- verdicts, dashboard, names

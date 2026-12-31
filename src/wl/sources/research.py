@@ -126,7 +126,8 @@ class _Check(_Strict):
     id: str = Field(pattern=r"^[a-z0-9-]+$")
     added: date  # the day the check was written
     question: str = Field(min_length=1)
-    due: date | None = None
+    due: date | None = None  # an announced day, or the last day the question gives
+    results_for: date | None = None  # the end of the period whose results answer it
     status: CheckStatus = "open"
     result: str | None = None
     judged: date | None = None
@@ -140,6 +141,13 @@ class _Check(_Strict):
             msg = f"check {fields.get('id')}: needs added, the day it was written"
             raise ValueError(msg)
         return data
+
+    @model_validator(mode="after")
+    def _answered_by_one_thing(self) -> Self:
+        if self.due is not None and self.results_for is not None:
+            msg = f"check {self.id}: give due or results_for, not both"
+            raise ValueError(msg)
+        return self
 
     @model_validator(mode="after")
     def _judged_once_closed(self) -> Self:

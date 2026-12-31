@@ -117,6 +117,8 @@ def test_the_example_file_loads() -> None:
     assert [(c.id, c.added, c.status) for c in note.checks] == [
         ("q4-orders", date(2026, 11, 7), "open"),
         ("cash-conversion", date(2026, 10, 10), "open"),
+        ("margin-target", date(2026, 11, 7), "open"),
+        ("patent-claim", date(2026, 11, 7), "open"),
         ("q3-margin", date(2026, 10, 10), "passed"),
         ("q3-orders", date(2026, 10, 10), "failed"),
     ]
@@ -240,6 +242,16 @@ def test_a_bad_file_names_its_path_and_the_problem(
             id="6-added-after-due",
         ),
         pytest.param(
+            {
+                "checks": [
+                    check("q3-orders"),
+                    check("q4-orders", "open", due="2027-02-12", results_for="2026-12-31"),
+                ]
+            },
+            "check q4-orders: give due or results_for, not both",
+            id="6-two-answers",
+        ),
+        pytest.param(
             {"checks": [check("q3-orders"), check("q3-margin", "passed", added="2026-11-08")]},
             "check q3-margin: added 2026-11-08 is after the day it was judged",
             id="6-added-after-judged",
@@ -288,7 +300,7 @@ def test_the_view_is_carried_through_unchanged_rounds(loaded: Store) -> None:
         "weakened", date(2026, 11, 7), date(2026, 11, 17), "unchanged",
     )  # fmt: skip
     assert (row["reviews"], row["open_checks"], row["next_check_due"]) == (
-        3, 2, date(2027, 2, 12),
+        3, 4, date(2027, 2, 12),
     )  # fmt: skip
 
 
@@ -320,10 +332,10 @@ def test_a_store_made_before_grounds_gets_their_columns(settings: Settings) -> N
     with Store.open(settings) as store:
         found = store.query(
             "SELECT table_name, column_name FROM duckdb_columns() "
-            "WHERE column_name IN ('added', 'grounds_event') ORDER BY table_name"
+            "WHERE column_name IN ('added', 'grounds_event', 'results_for') ORDER BY ALL"
         )
     assert [tuple(row.values()) for row in found] == [
-        ("raw_checks", "added"), ("raw_reviews", "grounds_event"),
+        ("raw_checks", "added"), ("raw_checks", "results_for"), ("raw_reviews", "grounds_event"),
     ]  # fmt: skip
 
 
@@ -387,7 +399,7 @@ def test_reviews_that_move_the_view_and_checks_falling_due_are_signals(loaded: S
     assert kinds(loaded) == [
         ("view_weakened", date(2026, 11, 7), False),
         ("check_due", date(2027, 2, 12), False),
-        ("check_due", date(2027, 2, 12), False),
+        ("check_due", date(2027, 3, 3), False),
     ]
 
 
@@ -399,9 +411,9 @@ def test_a_report_after_the_last_review_asks_for_a_review(loaded: Store) -> None
     )  # fmt: skip
     loaded.replace_research("acme", [with_reviews(review("2026-10-10", "first review"))])
     (due,) = loaded.query("SELECT * FROM signals WHERE kind = 'review_due'")
-    assert (due["date"], due["standing"], due["value"]) == (date(2026, 10, 20), True, 2.0)
+    assert (due["date"], due["standing"], due["value"]) == (date(2026, 10, 20), True, 4.0)
     assert due["title"] == (
-        "Reported on 20 Oct 2026, after the last review (10 Oct 2026); 2 open checks to judge"
+        "Reported on 20 Oct 2026, after the last review (10 Oct 2026); 4 open checks to judge"
     )
     loaded.replace_research(
         "acme", [with_reviews(review("2026-10-10", "first review"), review("2026-10-21"))]
@@ -411,9 +423,9 @@ def test_a_report_after_the_last_review_asks_for_a_review(loaded: Store) -> None
 
 def test_research_signals_come_through_the_tool(loaded: Store) -> None:
     loaded.replace_research("acme", [example()])
-    rows = signals_of(loaded, SignalFilter(category="research", days=30, ahead=90), TODAY)
+    rows = signals_of(loaded, SignalFilter(category="research", days=30, ahead=120), TODAY)
     assert [(r["kind"], r["date"]) for r in rows] == [
-        ("check_due", "2027-02-12"), ("check_due", "2027-02-12"),
+        ("check_due", "2027-03-03"), ("check_due", "2027-02-12"),
         ("view_weakened", "2026-11-07"),
     ]  # fmt: skip
 
@@ -426,7 +438,7 @@ def test_research_lists_the_view_and_the_results_days_either_side(loaded: Store)
     loaded.replace_research("acme", [example()])
     (row,) = research_of(loaded, None, TODAY)
     assert {k: row[k] for k in ("view", "view_since", "open_checks")} == {
-        "view": "weakened", "view_since": "2026-11-07", "open_checks": 2,
+        "view": "weakened", "view_since": "2026-11-07", "open_checks": 4,
     }  # fmt: skip
     assert (row["last_results"], row["next_results"]) == ("2026-11-05", "2027-02-12")
     assert research_of(loaded, ["euro-co"], TODAY) == []
@@ -437,7 +449,7 @@ def test_thesis_gives_the_checks_open_first_and_the_reviews_newest_first(loaded:
     found = thesis_of(loaded, "acme", TODAY)
     assert found["view"] == "weakened"
     assert [c["id"] for c in rows(found["checks"])] == [
-        "cash-conversion", "q4-orders", "q3-margin", "q3-orders",
+        "cash-conversion", "q4-orders", "margin-target", "patent-claim", "q3-margin", "q3-orders",
     ]  # fmt: skip
     reviews = rows(found["reviews"])
     assert [r["date"] for r in reviews] == ["2026-11-17", "2026-11-07", "2026-10-10"]
@@ -459,6 +471,7 @@ def test_thesis_gives_the_day_each_check_was_added(loaded: Store) -> None:
     checks = rows(thesis_of(loaded, "acme", TODAY)["checks"])
     assert [(c["id"], c["added"]) for c in checks] == [
         ("cash-conversion", "2026-10-10"), ("q4-orders", "2026-11-07"),
+        ("margin-target", "2026-11-07"), ("patent-claim", "2026-11-07"),
         ("q3-margin", "2026-10-10"), ("q3-orders", "2026-10-10"),
     ]  # fmt: skip
 

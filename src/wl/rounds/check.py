@@ -1,8 +1,9 @@
 """Run a round's checks: one line each, pass, fail or skip, and below a fail what to fix.
 
 The round is ready to publish once none fails: the notes files load, the changed pages are in
-order, the pages follow the watchlist, the industry files are fresh, the verifiers' verdicts
-leave nothing open, the dashboard's data builds, and the public checkout names no private company.
+order, no open check's day has passed, the pages follow the watchlist, the industry files are
+fresh, the verifiers' verdicts leave nothing open, the dashboard's data builds, and the public
+checkout names no private company.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from wl.rounds.industry_files import flags_by_industry
 from wl.rounds.page_format import RETIRED as RETIRED_HEADING
 from wl.rounds.pages import check_changed_pages
 from wl.rounds.private_names import names_in_changes
-from wl.rounds.values import items, yaml_fields
+from wl.rounds.values import items, text, yaml_fields
 from wl.rounds.verdicts import judge_round
 from wl.rounds.workspace import files_in
 from wl.sources.base import ProviderError
@@ -40,6 +41,7 @@ type Step = Callable[[Workspace, Round, date], Result]
 
 OUTPUT_LINES = 12  # lines shown below a failing step
 INDENT = "    "
+ANSWERED_BY = {"results": "with the results of", "day": "due by"}  # as marts.check_dates has it
 PYDANTIC_LINK = "errors.pydantic.dev"
 # what a step can meet in the owner's files, the store or the checkout: its fail, not a crash
 EXPECTED_ERRORS = (
@@ -122,8 +124,8 @@ def load_error(path: Path) -> list[str]:
     try:
         parse_note(path.stem, path)
     except (ProviderError, yaml.YAMLError, OSError, ValueError) as error:
-        text = str(error).removeprefix(f"{path}: ")
-        lines = [line.strip() for line in text.splitlines() if PYDANTIC_LINK not in line]
+        message = str(error).removeprefix(f"{path}: ")
+        lines = [line.strip() for line in message.splitlines() if PYDANTIC_LINK not in line]
         return [line for line in lines if line] or [type(error).__name__]
     return []
 
@@ -136,6 +138,28 @@ def pages(workspace: Workspace, round_: Round, _today: date) -> Result:
         output = tuple(line for page in failed for line in page.lines())
         return Result("fail", f"{len(failed)} of {changed} changed fail", output)
     return Result("pass", f"{changed} changed, {len(checks) - changed} unchanged")
+
+
+def open_checks(workspace: Workspace, round_: Round, _today: date) -> Result:
+    """Name the open checks whose day passed before the round: they show as still coming."""
+    with Store.open(workspace.settings, read_only=True) as store:
+        (count,) = store.query(
+            "SELECT count(*) AS waiting, count(*) FILTER (WHERE date IS NULL) AS undated "
+            "FROM check_dates WHERE status = 'open'"
+        )
+        overdue = store.query(
+            "SELECT slug, id, date, answered_by FROM check_dates "
+            "WHERE status = 'open' AND date < ? ORDER BY slug, date, id",
+            [round_.day],
+        )
+    counts = f"{count['waiting']} open, {count['undated']} without a date"
+    if not overdue:
+        return Result("pass", counts)
+    output = tuple(
+        f"{row['slug']}: {row['id']}, {ANSWERED_BY[text(row, 'answered_by')]} {row['date']}"
+        for row in overdue
+    )
+    return Result("fail", f"{counts}; {len(overdue)} overdue", output)
 
 
 def selection(workspace: Workspace, _round: Round, _today: date) -> Result:
@@ -211,6 +235,7 @@ def private_names(workspace: Workspace, _round: Round, _today: date) -> Result:
 STEPS: dict[str, Step] = {
     "research files": research_files,
     "pages": pages,
+    "open checks": open_checks,
     "selection": selection,
     "industries": industries,
     "verdicts": verdicts,

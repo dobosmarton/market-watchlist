@@ -127,7 +127,8 @@ It prints:
   `peers` lists every peer with its multiple.
   `industry` and `peer_sensitivity` are as of the latest refresh, not either logged day: the
   store keeps only the latest peer market caps.
-- `thesis`: the view and since when, every check (open first, with `added`, `due`, `status`,
+- `thesis`: the view and since when, every check (open first, with `added`, `due`, the day it
+  is answered (`estimated` until the company confirms it), `results_for`, `status`,
   `result`, `judged`) and every review (newest first, with its `grounds`).
 
 When `store_env` is `live`, the `watchlist` MCP tools give the same: `score`, `thesis`, and
@@ -219,8 +220,7 @@ for analysts' views and named as such). Write what the source says with its figu
 
 What the new verdict needs to be right, as checks the research file does not have yet: each
 one testable, with its threshold and the date or report that answers it. Two to four checks.
-When the report date is only an estimate, name the report in the question and leave `due`
-out.
+Name the report by its period, never by its day: the calendar has the day, and it moves.
 
 ### 5. Outcome
 
@@ -288,10 +288,13 @@ files put a list's `- ` at the same column as its key).
      - id: <lower-case-words-and-dashes>   # unique in the file
        added: <today>
        question: <a testable question with its threshold>
-       due: <YYYY-MM-DD>                   # only for an announced date; otherwise leave it out
+       results_for: <YYYY-MM-DD>           # the last day of the period whose results answer it
    ```
 
-   `added` is the day you write the check, today; it must be on or before its `due`.
+   For a check that no report answers, write `due: <YYYY-MM-DD>` instead: a day the company
+   announced, or the last day the question gives. Leave both out when nobody can date it, and
+   say under heading 4 what news it waits for. `added` is the day you write the check, today; it
+   must be on or before its `due`.
 
 4. **Check that the file loads**:
 

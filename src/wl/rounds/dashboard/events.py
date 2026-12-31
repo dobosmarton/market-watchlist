@@ -42,9 +42,9 @@ NOTES_YAML = TypeAdapter(tuple[EventNote, ...])
 def checks(sources: Sources) -> list[Row]:
     return sources.store.query("""
         SELECT k.slug || '|' || k.id AS key, k.slug, c.name AS company, k.id, k.question,
-               k.due, k.status, k.result, k.judged
-        FROM raw_checks AS k JOIN companies AS c USING (slug)
-        ORDER BY k.status <> 'open', k.due NULLS LAST, k.slug, k.id
+               k.date, k.answered_by, k.estimated, k.results_for, k.status, k.result, k.judged
+        FROM check_dates AS k JOIN companies AS c USING (slug)
+        ORDER BY k.status <> 'open', k.date NULLS LAST, k.slug, k.id
     """)
 
 

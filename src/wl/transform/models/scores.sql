@@ -10,12 +10,13 @@ MODEL (
 -- is not settled (marts.strategies: a profit in each of its last three fiscal years) needs
 -- unsettled_buy_from: the less certain its figures, the wider the margin a buy asks for, as
 -- an analyst asks a deeper discount at higher uncertainty. Gates: buy needs a view our
--- research has formed, so an open or a weakened thesis never gets it (an open one that would
--- score buy says research first), and without the thesis and at least one valuation part
--- (history or peers) there is no verdict. An emerging or a pre-revenue company is a small
--- bet, added to only on proof: a held one that scores buy holds until a check passes after
--- the last buy, never adding because the price fell. coverage_pct is the share of the full
--- weight the parts present carry. action says the verdict in words, for a company we hold
+-- research has formed, so an open or a weakened thesis never gets it, and without the thesis
+-- and at least one valuation part (history or peers) there is no verdict. An open thesis that
+-- would score buy says research first, or wait for results once it was reviewed more than once:
+-- then the research is done and the evidence is not out. An emerging or a pre-revenue company
+-- is a small bet, added to only on proof: a held one that scores buy holds until a check passes
+-- after the last buy, never adding because the price fell. coverage_pct is the share of the
+-- full weight the parts present carry. action says the verdict in words, for a company we hold
 -- and for one we do not; a small bet's are start small, add on proof and stop. A company the
 -- owner's broker does not offer keeps its verdict, and its action says to wait. buy_from and
 -- sell_to are the company's thresholds, logged with each score (score_log).
@@ -71,6 +72,7 @@ scored AS (
         s.*,
         l.neutral + l.points_per_step * s.average AS score,
         r.view,
+        r.reviews,
         s.slug IN (SELECT slug FROM marts.positions) AS held,
         p.bet,
         s.slug IN (SELECT slug FROM proven) AS proven,
@@ -92,7 +94,8 @@ gated AS (
             WHEN s.score >= s.buy_from AND s.view = 'weakened'
                 THEN 'a weakened thesis cannot score buy'
             WHEN s.score >= s.buy_from AND s.view = 'open'
-                THEN 'an open thesis cannot score buy: no research round has formed our view'
+                THEN 'an open thesis cannot score buy: '
+                    || 'no result or event has moved our view yet'
             WHEN s.score >= l.buy_from AND s.score < s.buy_from
                 THEN printf('a company without a profit in each of its last three fiscal '
                     || 'years needs %.0f for buy', s.buy_from)
@@ -101,7 +104,7 @@ gated AS (
                     || 'the last buy'
         END AS gate,
         s.has_thesis AND s.has_valuation AND s.score >= s.buy_from AND s.view = 'open'
-            AS research_first
+            AS open_at_buy
     FROM scored AS s
     CROSS JOIN limits AS l
 ),
@@ -137,7 +140,8 @@ SELECT
     j.slug, c.name, j.score, j.verdict, j.gate, j.coverage_pct, j.parts, j.ruleset, j.held,
     j.view,
     CASE
-        WHEN j.research_first THEN 'research first'
+        WHEN j.open_at_buy AND j.reviews > 1 THEN 'wait for results'
+        WHEN j.open_at_buy THEN 'research first'
         WHEN w.verdict IS NULL THEN 'no verdict yet'
         WHEN j.held THEN w.action_held
         WHEN j.verdict = 'buy' AND NOT c.buyable THEN 'buy once your broker offers it'

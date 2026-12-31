@@ -5,6 +5,9 @@ MODEL (
 
 -- One row per company with a research file (research/<slug>.yaml): the thesis, our current
 -- view, what it rests on and how many checks are still open.
+-- next_check_due: the first day that answers open checks (marts.check_dates), next_checks how
+-- many it answers and next_check_estimated whether the company has yet to confirm it;
+-- undated_checks: the open checks without a day.
 -- view: the latest review that strengthened, weakened or mixed the thesis, carried through
 -- the rounds that left it unchanged; 'open' until a review moves it.
 -- view_grounds: the grounds that review names, in words: the checks it cites with how each
@@ -52,12 +55,21 @@ reviewed AS (
     FROM main.raw_reviews
     GROUP BY slug
 ),
+waiting AS (
+    SELECT slug, date, estimated, min(date) OVER (PARTITION BY slug) AS next_date
+    FROM marts.check_dates
+    WHERE status = 'open'
+),
 checks AS (
     SELECT
         slug,
-        count(*) FILTER (WHERE status = 'open') AS open_checks,
-        min(due) FILTER (WHERE status = 'open') AS next_check_due
-    FROM main.raw_checks
+        count(*) AS open_checks,
+        any_value(next_date) AS next_check_due,
+        -- a day that is estimated for one check and fixed for another is as good as fixed
+        bool_and(estimated) FILTER (WHERE date = next_date) AS next_check_estimated,
+        count(*) FILTER (WHERE date = next_date) AS next_checks,
+        count(*) FILTER (WHERE date IS NULL) AS undated_checks
+    FROM waiting
     GROUP BY slug
 )
 SELECT
@@ -72,7 +84,10 @@ SELECT
     r.last_change,
     r.last_note,
     coalesce(k.open_checks, 0) AS open_checks,
-    k.next_check_due
+    k.next_check_due,
+    k.next_check_estimated,
+    coalesce(k.next_checks, 0) AS next_checks,
+    coalesce(k.undated_checks, 0) AS undated_checks
 FROM main.raw_theses AS t
 JOIN main.companies AS c USING (slug)
 LEFT JOIN moved AS m USING (slug)

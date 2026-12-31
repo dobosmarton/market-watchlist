@@ -111,7 +111,10 @@ research.example/acme.yaml." and "Started on <round> with the company's first pa
   It has no `grounds` key: a first review sets no view, so it rests on nothing.
 - `checks`: 3 to 5, from your "What to check next": `id` (lower-case words and dashes),
   `added: <round>` (the day the check was written: today), a testable `question` with its
-  threshold, `due` only for an announced date. Every check has `added`; the file does not load
+  threshold, and what answers it: `results_for`, the last day of the period whose results
+  do (the report's own day comes from the calendar, so never type it), or `due`, for any other
+  day the company announced or the question gives, or neither when nobody can date it (then say
+  in "What to check next" what you wait for). Every check has `added`; the file does not load
   without it. A check looks like this (indent the items as the model's file does):
 
   ```yaml
@@ -119,7 +122,7 @@ research.example/acme.yaml." and "Started on <round> with the company's first pa
     - id: q4-net-revenue
       added: 2030-03-15
       question: Q1 2030 net product revenue at or above $40m, up from $31m in Q4
-      due: 2030-05-12
+      results_for: 2030-03-31
   ```
 
 - `events`: the next results date and any other dated event you found (capital markets day,

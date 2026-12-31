@@ -443,8 +443,8 @@ def with_reviews(
     checks: tuple[Check, ...] = ()
     if passed is not None:
         checks = (
-            Check(slug=slug, id="c", added=days_ago(300), question="q", due=None, status="passed",
-                  result="r", judged=days_ago(passed)),
+            Check(slug=slug, id="c", added=days_ago(300), question="q", due=None,
+                  results_for=None, status="passed", result="r", judged=days_ago(passed)),
         )  # fmt: skip
     note = ResearchNote(
         slug=slug, thesis="t", reviews=tuple(notes), grounds=(), checks=checks, challenges=(),

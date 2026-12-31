@@ -1117,7 +1117,7 @@
       (a, b) =>
         rank(a) - rank(b) ||
         d3.descending(a.judged ?? "", b.judged ?? "") ||
-        d3.ascending(a.due ?? "9999", b.due ?? "9999"),
+        d3.ascending(a.date ?? "9999", b.date ?? "9999"),
     );
     if (!checks.length) {
       ul.append(W.el("li", null, W.ok("checks") ? "No checks recorded." : "—"));
@@ -1131,14 +1131,7 @@
       const question = W.el("p");
       W.text(question, c.question, seen);
       body.append(question);
-      if (c.status === "open")
-        body.append(
-          W.el(
-            "p",
-            "wrl-result",
-            c.due ? `Due ${W.fullDay(W.parse(c.due))}` : "No date announced yet",
-          ),
-        );
+      if (c.status === "open") body.append(W.el("p", "wrl-result", W.answerLine(c)));
       else {
         const result = W.el("p", "wrl-result");
         W.text(

@@ -65,7 +65,7 @@ in. Give agents absolute paths.
    | `held` | the owner holds it |
    | `reported` | it reported results |
    | `results` | a quarter's EPS was 5% or more off the consensus |
-   | `check_due` | a check fell due |
+   | `check_due` | a check fell due, on its own day or with the results it waits for |
    | `event` | a confirmed event of our notes took place |
    | `trial` | the registry changed a trial's status, completion or results |
    | `filing` | a filing that is not routine |
@@ -105,6 +105,7 @@ in. Give agents absolute paths.
    | --- | --- |
    | `research files` | every research file loads |
    | `pages` | every page that differs from its backup has its new section above its own previous update, with all parts, nothing else removed, whole tables, and an evidence-log row that agrees with the research file |
+   | `open checks` | no open check's day passed before the round; it says how many have no date |
    | `selection` | every company has a page and an industry; every retired one a closed page in `companies/retired/` |
    | `industries` | every file has peers with report figures and fresh readings |
    | `verdicts` | the gate of step 9; `skip` until `verdicts/` has files |

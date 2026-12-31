@@ -1283,6 +1283,13 @@
     });
   }
 
+  // the open checks a date answers: those that wait for its results, or for that very day
+  const checksOn = (e) =>
+    W.openChecks(e.slug).filter(
+      (c) => c.date === e.date && (c.answered_by === "day" || e.kind === "results"),
+    );
+  const answers = (n) => `answers ${W.openCount(n)}`;
+
   // month grids: one cell per day, one pill per event
   const iso = d3.utcFormat("%Y-%m-%d");
   const showEvent = (key) => {
@@ -1290,7 +1297,7 @@
     document.querySelectorAll(".wrl-ev").forEach((pill) => {
       pill.setAttribute("aria-pressed", String(pill.dataset.key === key));
     });
-    ["cal-head", "cal-why", "cal-watch", "cal-actions"].forEach((name) => {
+    ["cal-head", "cal-why", "cal-watch", "cal-checks", "cal-actions"].forEach((name) => {
       dash.draw(name);
     });
     document.querySelectorAll(".wrl-cal-detail").forEach((panel) => {
@@ -1337,9 +1344,10 @@
           pill.dataset.key = e.key;
           pill.append(document.createElement("i"));
           if (!narrow) pill.append(W.el("span", null, e.company));
+          const waiting = checksOn(e).length;
           pill.setAttribute(
             "aria-label",
-            `${e.company}${holdings.has(e.slug) ? " (held)" : ""}, ${W.fullDay(W.parse(e.date))}: ${W.eventTitle(e)}`,
+            `${e.company}${holdings.has(e.slug) ? " (held)" : ""}, ${W.fullDay(W.parse(e.date))}: ${W.eventTitle(e)}${waiting ? `, ${answers(waiting)}` : ""}`,
           );
           pill.setAttribute("aria-pressed", String(e.key === picked));
           pill.addEventListener("click", () => showEvent(e.key));
@@ -1381,6 +1389,14 @@
   picked("cal-watch", (el, e) =>
     W.text(el, e.watch ?? "No note has been written for this date yet."),
   );
+  picked("cal-checks", (el, e) => {
+    const found = checksOn(e);
+    el.replaceChildren();
+    if (!found.length) return;
+    const list = W.el("ul", "wrl-questions");
+    list.append(...found.map((c) => W.el("li", null, c.question)));
+    el.append(W.el("p", "wrl-label", `It ${answers(found.length)}`), list);
+  });
   picked("cal-actions", (el, e) => {
     const open = W.el("button", "wrl-btn", "Read the company breakdown");
     open.type = "button";
@@ -1409,6 +1425,8 @@
         W.link(W.eventTitle(e), e.url),
         W.el("span", "wrl-muted", ` · ${W.eventStatus(e)}`),
       );
+      const waiting = checksOn(e).length;
+      if (waiting) head.append(W.el("span", "wrl-muted", ` · ${answers(waiting)}`));
       body.append(head);
       if (e.why) {
         const why = W.el("p");

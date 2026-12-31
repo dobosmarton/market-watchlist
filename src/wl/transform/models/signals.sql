@@ -17,6 +17,7 @@ MODEL (
 WITH profile AS (SELECT * FROM marts.profile),
 insider_trades AS (SELECT * FROM marts.insider_trades),
 calendar AS (SELECT * FROM marts.calendar),
+check_dates AS (SELECT * FROM marts.check_dates),
 positions AS (SELECT * FROM marts.positions),
 short_interest AS (SELECT * FROM marts.short_interest),
 trials AS (SELECT * FROM marts.trials),
@@ -635,11 +636,21 @@ found AS (
     FROM main.raw_reviews
     WHERE change IN ('strengthened', 'weakened', 'mixed')
 
+    -- one row for all the checks a report answers (value: how many), and one for each check
+    -- with a day of its own
     UNION ALL
-    SELECT slug, due, 'research', 'check_due', 'Check due: ' || question, NULL, FALSE,
-        'research', NULL
-    FROM main.raw_checks
-    WHERE status = 'open' AND due IS NOT NULL
+    SELECT
+        slug, date, 'research', 'check_due',
+        CASE answered_by
+            WHEN 'day' THEN 'Check due: ' || any_value(question)
+            ELSE printf('%d %s due with the results: %s', count(*),
+                CASE WHEN count(*) = 1 THEN 'check' ELSE 'checks' END,
+                string_agg(id, ', ' ORDER BY id))
+        END,
+        count(*), FALSE, 'research', NULL
+    FROM check_dates
+    WHERE status = 'open' AND date IS NOT NULL
+    GROUP BY slug, date, answered_by, CASE WHEN answered_by = 'day' THEN id END
 
     UNION ALL
     SELECT
@@ -710,13 +721,19 @@ found AS (
 
     UNION ALL
     -- the decision score's verdict, for the companies it says to act on, and the ones that
-    -- would score buy once our research forms a view
+    -- would score buy once our research forms a view (research) or once results or an event
+    -- move the view it has looked at more than once (waiting)
     SELECT
-        slug, as_of, 'score', CASE WHEN action = 'research first' THEN 'research' ELSE verdict END,
+        slug, as_of, 'score',
+        CASE action
+            WHEN 'research first' THEN 'research'
+            WHEN 'wait for results' THEN 'waiting'
+            ELSE verdict
+        END,
         printf('Score %d of 100: %s. %s', round(score)::INTEGER, action, reasons),
         score, TRUE, 'score', NULL
     FROM marts.scores
-    WHERE verdict IN ('buy', 'sell') OR action = 'research first'
+    WHERE verdict IN ('buy', 'sell') OR action IN ('research first', 'wait for results')
 
     -- a verdict that crossed a line because of the company or its price, or for a reason not
     -- known, wants a bear-case review: the company's latest crossing (marts.verdict_changes)

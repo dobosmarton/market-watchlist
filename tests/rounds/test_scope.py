@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from wl.rounds import closes, scope, scope_brief
+from wl.store import Store
 
 ROUND = date(2030, 3, 15)
 PREVIOUS = date(2030, 3, 8)
@@ -397,6 +398,19 @@ def test_upcoming_lists_dated_items_in_the_week_after_the_round() -> None:
     )
     upcoming = scope.assess("acme", "Acme", facts, ROUND).upcoming
     assert [item.date for item in upcoming] == [AFTER, AFTER]
+
+
+def test_checks_due_on_one_day_are_one_upcoming_item() -> None:
+    facts = scope.Facts(previous_review=PREVIOUS, checks=(check(due=AFTER), check(due=AFTER)))
+    upcoming = scope.assess("acme", "Acme", facts, ROUND).upcoming
+    assert upcoming == (scope.Item(AFTER, "2 checks due"),)
+
+
+def test_a_check_is_due_with_the_results_it_waits_for(noted: Store) -> None:
+    on_the_day = scope.scope_of(noted, date(2027, 2, 12)).companies
+    acme = next(c for c in on_the_day if c.slug == "acme")
+    due = next(t for t in acme.triggers if t.name == "check_due")
+    assert due.check_ids == ("cash-conversion", "q4-orders")
 
 
 def test_a_scope_reads_back_from_its_file_unchanged(tmp_path: Path) -> None:

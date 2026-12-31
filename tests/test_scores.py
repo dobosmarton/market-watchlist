@@ -1037,20 +1037,39 @@ def test_a_weakened_thesis_never_scores_buy(loaded: Store, tmp_path: Path) -> No
     assert (row["verdict"], row["gate"]) == ("hold", "a weakened thesis cannot score buy")
 
 
-def test_an_open_thesis_says_research_first_instead_of_buy(loaded: Store, tmp_path: Path) -> None:
+@pytest.fixture
+def open_at_buy(loaded: Store, tmp_path: Path) -> Store:
+    """Give ACME an open view, after one review, and a score that would be a buy."""
     loaded.replace_facts("acme", strong_record())  # settled: buy from 65
     with_notes(loaded, "open")  # thesis +0.5 (the check that passed)
     with_industry(loaded, tmp_path)
     with_peers(loaded, 36.0, 40.0, 50.0)  # peers +2.0
+    return loaded
 
-    row = verdict(loaded)
-    (signal,) = loaded.query("SELECT kind, title FROM signals WHERE category = 'score'")
+
+def test_an_open_thesis_says_research_first_instead_of_buy(open_at_buy: Store) -> None:
+    row = verdict(open_at_buy)
+    (signal,) = open_at_buy.query("SELECT kind, title FROM signals WHERE category = 'score'")
 
     assert float(str(row["score"])) > 65  # 50 + 25 x (0.15 + 0.2 x 5/3 + 0.3 + 0.1/3) / 0.75
     assert (row["verdict"], row["action"]) == ("hold", "research first")
-    assert str(row["gate"]).startswith("an open thesis cannot score buy")
+    assert row["gate"] == (
+        "an open thesis cannot score buy: no result or event has moved our view yet"
+    )
     assert signal["kind"] == "research"
     assert str(signal["title"]).startswith("Score 77 of 100: research first. ")
+
+
+def test_an_open_thesis_reviewed_again_waits_for_results(open_at_buy: Store) -> None:
+    open_at_buy.query(
+        "INSERT INTO raw_reviews (slug, date, change, note, fetched_at) "
+        "VALUES ('acme', '2026-11-17', 'unchanged', 'No news.', '2026-11-17 12:00')"
+    )
+
+    (signal,) = open_at_buy.query("SELECT kind, title FROM signals WHERE category = 'score'")
+
+    assert (verdict(open_at_buy)["verdict"], signal["kind"]) == ("hold", "waiting")
+    assert str(signal["title"]).startswith("Score 77 of 100: wait for results. ")
 
 
 def test_an_open_thesis_below_buy_is_an_ordinary_hold(loaded: Store, tmp_path: Path) -> None:

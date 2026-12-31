@@ -119,6 +119,37 @@ def test_without_yfinance_every_company_is_skipped(monkeypatch: pytest.MonkeyPat
         YahooCalendarProvider().fetch(make_company())
 
 
+# ---------------------------------------------------------------- our dates and Yahoo's
+@pytest.mark.parametrize(
+    ("confirmed", "yahoo_day", "shown"),
+    [
+        pytest.param(
+            True, date(2027, 2, 4), (date(2027, 2, 12), "FY2026 results", "research"),
+            id="a confirmed date of ours wins",
+        ),
+        pytest.param(
+            False, date(2027, 2, 4), (date(2027, 2, 4), "FY2026 results", "yahoo"),
+            id="our estimate gives way and lends its title",
+        ),
+        pytest.param(
+            False, None, (date(2027, 2, 12), "FY2026 results", "research"),
+            id="our estimate stands where Yahoo has none",
+        ),
+    ],
+)  # fmt: skip
+def test_a_report_with_a_date_of_ours_and_of_yahoos_is_one_event(
+    listed: Store, yahoo_day: date | None, shown: tuple[object, ...], *, confirmed: bool
+) -> None:
+    our_date = yahoo_event(date(2027, 2, 12), title="FY2026 results").model_copy(
+        update={"source": "research", "confirmed": confirmed}
+    )
+    listed.replace_upcoming_calendar("acme", "research", [our_date], TODAY)
+    if yahoo_day:
+        listed.replace_upcoming_calendar("acme", "yahoo", [yahoo_event(yahoo_day)], TODAY)
+    rows = listed.query("SELECT date, title, source FROM calendar")
+    assert [tuple(row.values()) for row in rows] == [shown]
+
+
 # ---------------------------------------------------------------- storage and signals
 def test_past_dates_stay_and_upcoming_ones_are_replaced(listed: Store) -> None:
     listed.replace_upcoming_calendar(

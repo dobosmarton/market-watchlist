@@ -40,12 +40,16 @@
   flow signals.
 - Calendar rows (`raw_calendar`) can be dated in the future, so the marts never compare with
   the current date; `signals_of` takes `today` and shows events up to `ahead` days on. A
-  source's refresh replaces only its rows from today on (`replace_upcoming_calendar`).
+  source's refresh replaces only its rows from today on (`replace_upcoming_calendar`). A date
+  of our notes replaces Yahoo's only when it is confirmed; an estimate gives way to Yahoo's.
 - Research notes (`research/<slug>.yaml`, gitignored; `research.example/acme.yaml` documents
   the format and a test loads it) are the owner's own view. The current view is derived in
   `marts.research`, never stored; keep the example and `sources/research.py` in step.
   A review moves the view only on grounds (`grounds:`): checks added before they were judged
   since the review before, a named event, or both; `view_grounds` says what the view rests on.
+- When a check is answered is worked out once, in `marts.check_dates`: a check names the end of
+  the period whose results answer it (`results_for`, dated by the calendar), a fixed day
+  (`due`), or neither. Read its `date` there, never `raw_checks.due`.
 - Trades (`trades.yaml`, gitignored; `trades.example.yaml` documents the format and a test
   loads it) are the owner's own buys and sells, read whole by `Job.TRADES`. Positions are
   derived in `marts.trades` and `marts.positions` (average cost, fees in; EUR at each trade

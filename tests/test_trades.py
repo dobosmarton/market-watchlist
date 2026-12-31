@@ -340,7 +340,7 @@ def test_positions_tool_lists_holdings_with_our_view_and_a_total(
     result = positions_of(loaded, TODAY)
     (held,) = rows(result["positions"])
     assert (held["slug"], held["shares"], held["view"], held["open_checks"]) == (
-        "acme", 6.0, "weakened", 2,
+        "acme", 6.0, "weakened", 4,
     )  # fmt: skip
     assert held["next_results"] == "2027-02-12"
     total = cast("Row", result["total_eur"])

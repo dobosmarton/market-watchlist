@@ -3,9 +3,9 @@
 A changed page needs its new research update directly above its own previous one (the newest in
 its backup: a round's companies were last reviewed on different dates), the update's five bold
 labels, no line removed but its header and key-facts lines, whole tables and plain wording. Its
-newest evidence-log row must match the notes file's review of that day, and no open check may be
-past due. A page identical to its backup was not reviewed in this round, and one that moved to
-``retired/`` is checked by the round's selection step: neither is checked further.
+newest evidence-log row must match the notes file's review of that day. A page identical to its
+backup was not reviewed in this round, and one that moved to ``retired/`` is checked by the
+round's selection step: neither is checked further.
 
 First pages, of companies new to the list, have no backup; each must hold one research update.
 """
@@ -214,10 +214,7 @@ def research_match(
     review = next((r for r in mappings(note.get("reviews")) if str(r.get("date")) == when), None)
     if review is None:
         return ResearchMatch(f"no review dated {when}")
-    problem = (
-        _differing_change(effect, str(review.get("change")), first=first)
-        or _overdue_checks(mappings(note.get("checks")), when)
-    )  # fmt: skip
+    problem = _differing_change(effect, str(review.get("change")), first=first)
     return ResearchMatch(problem, on_event_alone=moved_on_event_alone(review))
 
 
@@ -228,16 +225,6 @@ def _differing_change(effect: str, change: str, *, first: bool) -> str | None:
     if first and change != FIRST_REVIEW:
         return f"the first review's change is {change}, not {FIRST_REVIEW}"
     return None
-
-
-def _overdue_checks(checks: Sequence[Fields], when: str) -> str | None:
-    """Name the open checks whose date has passed: the dashboard shows them as still coming."""
-    overdue = [
-        str(check.get("id"))
-        for check in checks
-        if check.get("status", "open") == "open" and check.get("due") and str(check["due"]) <= when
-    ]
-    return f"open checks past due: {', '.join(overdue)}" if overdue else None
 
 
 def moved_on_event_alone(review: Fields) -> bool:

@@ -24,6 +24,13 @@
 #            second  agrees (true | false) and a note, by an agent that argued for keeping it
 # checks   what the thesis waits for. id: lower-case letters, digits and dashes, unique.
 #          added: the day the check was written, on or before its due and judged dates.
+#          Then what answers it, one of three:
+#            results_for  the last day of the period whose results answer it. Its date is
+#                         that report's in the calendar (marts.check_dates), so it moves
+#                         when the report does; never type the report's own day.
+#            due          a fixed day: one the company announced for something other than its
+#                         results, or the last day the question or its guidance gives.
+#            neither      nothing we can date, such as a court case.
 #          status: open (the default) | passed | partly | failed | dropped; once it is no
 #          longer open, give the result and the date it was judged.
 # challenges  bear-case reviews of a verdict of the decision score that crossed a line
@@ -35,8 +42,9 @@
 #          of the new verdict, dated on or after it, is on file; a challenge never changes the
 #          score.
 # events   dated things to watch. kind: results (the default) | ex_dividend | dividend |
-#          guidance | event. confirmed: true when the company announced the date. A date
-#          here replaces Yahoo's estimate of the same kind within 45 days.
+#          guidance | event. confirmed: true when the company announced the date: it then
+#          replaces Yahoo's date of the same kind within 45 days. A date that is only an
+#          estimate gives way to Yahoo's, which moves when the company's plans do.
 #
 # Example: ACME Corp, a made-up industrial company.
 thesis: >-
@@ -65,22 +73,29 @@ checks:
   - id: q4-orders
     added: 2026-11-07
     question: Q4 order intake returns to growth year on year
-    due: 2027-02-12
+    results_for: 2026-12-31
   - id: cash-conversion
     added: 2026-10-10
     question: Cash conversion above 90% for 2026
-    due: 2027-02-12
+    results_for: 2026-12-31
+  - id: margin-target
+    added: 2026-11-07
+    question: The capital markets day sets a margin target above 16%
+    due: 2027-03-03
+  - id: patent-claim
+    added: 2026-11-07
+    question: The court rejects the rival's claim on the main patent
   - id: q3-margin
     added: 2026-10-10
     question: Q3 operating margin at or above 14.5%
-    due: 2026-11-07
+    results_for: 2026-09-30
     status: passed
     result: 15.1%, up 0.4 points
     judged: 2026-11-07
   - id: q3-orders
     added: 2026-10-10
     question: Q3 order intake returns to growth year on year
-    due: 2026-11-07
+    results_for: 2026-09-30
     status: failed
     result: Down 6% year on year
     judged: 2026-11-07

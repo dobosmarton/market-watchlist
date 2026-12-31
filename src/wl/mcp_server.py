@@ -156,18 +156,26 @@ TABLES = {
     "and units, not shares); an amended Form 4 replaces the original's lines",
     "calendar": "one row per dated event per company: kind results, ex_dividend, dividend, "
     "guidance or event; source research (our notes, confirmed when the company announced it) "
-    "or yahoo (Yahoo Finance's estimates, dropped when our notes give the same kind within 45 "
-    "days); past results rows are the days each company reported",
+    "or yahoo (Yahoo Finance's estimates, dropped when our notes give a confirmed date of the "
+    "same kind within 45 days; an estimate of ours gives way to them); past results rows are "
+    "the days each company reported",
     "research": "one row per company with a research file: thesis, view (strengthened, "
     "weakened, mixed or open) and view_since, view_grounds (what the review that set the view "
-    "rests on, in words), last review, open checks",
+    "rests on, in words), last review, open checks, and when the first of them are answered "
+    "(next_check_due, next_check_estimated, next_checks: how many that day answers), "
+    "undated_checks",
     "raw_reviews": "one row per research round and company: change (first review, "
     "strengthened, weakened, mixed, unchanged), the period reviewed, note, source_url; "
     "grounds_event, a named event a review that moved the view rests on",
     "raw_review_grounds": "the checks each review that moved the view cites as its grounds "
     "(check_id), keyed by the review's slug and date",
-    "raw_checks": "what each thesis waits for: question, added (the day it was written), due, "
+    "raw_checks": "what each thesis waits for: question, added (the day it was written), what "
+    "answers it (results_for: the end of a period, or due: a fixed day; see check_dates), "
     "status (open, passed, partly, failed, dropped), result and the date judged",
+    "check_dates": "one row per check with the day it is answered on (date): that of the results "
+    "for the period it names (answered_by results), moving with the calendar, or a fixed day "
+    "(day); empty for one that waits for news nobody can date. estimated: the company has not "
+    "confirmed the date",
     "valuation_history": "one row per company, month-end and metric (ev_ebitda, "
     "ev_ebitda_cycle on the average EBITDA of up to five years, pe, ev_sales): the multiple on "
     "the annual report that was out by then, back up to ten years; latest marks today's value",
@@ -726,7 +734,8 @@ def research_of(store: Store, slugs: list[str] | None, today: date) -> list[Row]
     rows = store.query(
         """
         SELECT r.slug, r.name, r.view, r.view_since, r.last_review, r.last_change, r.last_note,
-               r.open_checks, r.next_check_due,
+               r.open_checks, r.next_check_due, r.next_check_estimated, r.next_checks,
+               r.undated_checks,
                (SELECT max(date) FROM calendar AS c
                 WHERE c.slug = r.slug AND c.kind = 'results' AND c.date < ?) AS last_results,
                (SELECT min(date) FROM calendar AS c
@@ -749,8 +758,8 @@ def thesis_of(store: Store, slug: str, today: date) -> Row:
         raise ToolError(msg)
     (summary,) = found
     checks = store.query(
-        "SELECT id, question, added, due, status, result, judged FROM raw_checks "
-        "WHERE slug = ? ORDER BY status <> 'open', due NULLS LAST, id",
+        "SELECT id, question, added, date AS due, estimated, results_for, status, result, judged "
+        "FROM check_dates WHERE slug = ? ORDER BY status <> 'open', due NULLS LAST, id",
         [slug],
     )
     reviews = store.query(
@@ -1126,16 +1135,18 @@ def build_server(settings: Settings) -> MCPServer:  # noqa: C901, PLR0915  (a sm
         and Nasdaq Nordic inside information, financial reports and major-shareholding
         notices), calendar (results days, ex-dividend and dividend dates; Yahoo's dates are
         estimates, and a past results row is the day the company reported) and research
-        (from our notes: a review that strengthened, weakened or mixed a thesis, an open
-        check falling due, and review_due, a standing row for a company that reported after
-        its last review) and position (from our trades: holding_strengthened, holding_weakened
+        (from our notes: a review that strengthened, weakened or mixed a thesis; check_due, the
+        open checks a results day answers, value how many, or one with a day of its own; and
+        review_due, a standing row for a company that reported after its last
+        review) and position (from our trades: holding_strengthened, holding_weakened
         or holding_mixed when a review moved the thesis of a company we held, holding_check_*
         when one of its checks failed or only partly passed, holding_down and holding_up for a
         holding 15% below or 30% above its cost, small_bet_over_limit for a small bet costing
         more than its share of the capital and small_bets_over_cap when all of them together
         do, see `positions`) and score (the decision score's verdict, buy
-        or sell, or research for a company that would score buy once a research round forms
-        our view, as a standing row; see `scores`; challenge_due, standing from the day a
+        or sell, or, for a company that would score buy with an open view, research while it
+        needs a review and waiting once it was reviewed more than once, as a standing row; see
+        `scores`; challenge_due, standing from the day a
         company's verdict last moved because of the company, its price or a cause not known,
         until a bear-case review of the new verdict in its research file answers it;
         verdict_fragile while the latest such review found the verdict fragile or an
@@ -1170,7 +1181,9 @@ def build_server(settings: Settings) -> MCPServer:  # noqa: C901, PLR0915  (a sm
         latest review that strengthened, weakened or mixed the thesis (since view_since),
         carried through rounds that left it unchanged; open means no review has moved it yet.
         last_change and last_note are the latest round's verdict. open_checks counts what the
-        thesis still waits for, next_check_due the first due date. last_results and
+        thesis still waits for and next_check_due the first day that answers some of them
+        (next_checks: how many; next_check_estimated: the company has not confirmed the day);
+        undated_checks wait for news nobody can date. last_results and
         next_results are results days from the calendar (estimates unless confirmed). These
         are research notes and screens, not investment advice. For one company in full:
         `thesis`.
@@ -1185,8 +1198,10 @@ def build_server(settings: Settings) -> MCPServer:  # noqa: C901, PLR0915  (a sm
         position is our holding, if we have one (see `positions`). view_grounds says what the
         view rests on: the checks the review that set it cites, how each turned out, and any
         event it names.
-        checks come open first, by due date, each with the day it was added; a judged check
-        has its result and the date it was judged. reviews come newest first, each with its
+        checks come open first, by due date, each with the day it was added; one with
+        results_for waits for the results of the period ending then, and its due date moves
+        with them (estimated until the company confirms it). A judged check has its result and
+        the date it was judged. reviews come newest first, each with its
         change and the source behind it; one that moved the view has grounds: the ids of
         checks judged since the review before (written before they were judged), a named
         event, or both. upcoming lists the calendar from today on (results, dividends, other
@@ -1219,7 +1234,8 @@ def build_server(settings: Settings) -> MCPServer:  # noqa: C901, PLR0915  (a sm
         companies are small bets, and action says so: start small, add on proof (a held one
         only after a check passed since the last buy, else it holds), stop. Buy needs a view
         our research has formed: an open or weakened thesis never scores it, and an open one
-        that would says "research first" in action. coverage_pct says how much of the weight
+        that would says "research first" in action, or "wait for results" once it was reviewed
+        more than once. coverage_pct says how much of the weight
         had data; a verdict needs the thesis and one valuation part (history or peers).
         Companies with a verdict are listed first, then those without, each by score.
         reasons are the two parts that move the score most. It is a screen on our research

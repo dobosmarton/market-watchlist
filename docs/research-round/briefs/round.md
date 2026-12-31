@@ -93,12 +93,22 @@ in short interest, trial changes and series moves.
    - judge every open check the new evidence answers, above all those due on or before
      <round>: set `status` (passed, partly, failed, or dropped if it no longer matters),
      `result` (what the evidence showed, with the figure) and `judged: <round>`. Leave checks
-     the evidence does not answer open, but move a passed `due` to the next date that can answer
-     the check (or remove `due` if none is announced): an open check with a past date shows on
-     the dashboard as still coming;
+     the evidence does not answer open, but give one whose day has passed a new one: the next
+     period's `results_for` when its report came without an answer, or the next `due`. An open
+     check past its day shows on the dashboard as overdue, and the round does not pass. If the
+     report itself has not come yet, look up its day and put it in `events` with
+     `confirmed: true` once the company announced it;
    - add new checks from your "What to check next": an `id` of lower-case words and dashes,
      unique in the file; `added: <round>`, the day the check was written; a testable
-     `question` with its threshold; `due` only for an announced date;
+     `question` with its threshold; and what answers it, one of three:
+     - `results_for: <last day of the period>` when a report answers it, such as `2029-12-31`
+       for Q4 2029 results. The report's own day comes from the calendar and moves with it, so
+       never type that day as `due`. A question a 10-K or annual report answers counts too;
+     - `due: <day>` for any other day: one the company announced (a capital markets day, a
+       regulator's decision), or the last day the question or the company's guidance gives
+       ("by the end of March");
+     - neither, when nobody can date it (a court case, an offer). Then say in "What to check
+       next" what news you wait for;
    - a review that moves the view (`strengthened`, `weakened` or `mixed`) names its `grounds`:
      checks, an event, or both. A review that is `unchanged` has no `grounds` key.
      - `checks`: the ids of checks judged since your company's previous review (in practice

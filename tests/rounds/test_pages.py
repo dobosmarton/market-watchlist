@@ -58,14 +58,14 @@ def after(facts: str = "") -> list[str]:
     ]  # fmt: skip
 
 
-def note(grounds: str = CHECKS, change: str = "weakened", due: str = "2030-06-01") -> str:
+def note(grounds: str = CHECKS, change: str = "weakened") -> str:
     return (
         "reviews:\n"
         "  - {date: 2030-03-08, change: first review}\n"
         f"  - {{date: 2030-03-15, change: {change}, grounds: {grounds}}}\n"
         "checks:\n"
         "  - {id: q1-orders, status: failed, judged: 2030-03-15, due: 2030-03-10}\n"
-        f"  - {{id: q2-margin, due: {due}}}\n"
+        "  - {id: q2-margin, results_for: 2030-03-31}\n"
     )
 
 
@@ -173,7 +173,6 @@ def test_a_view_moved_on_a_check_is_not_noted(
     [
         pytest.param(note(change="mixed"), "log says weakened, file says mixed", id="change"),
         pytest.param("reviews: []\n", "no review dated 2030-03-15", id="no review"),
-        pytest.param(note(due="2030-03-14"), "open checks past due: q2-margin", id="overdue"),
     ],
 )
 def test_a_page_that_differs_from_its_notes_file_fails(

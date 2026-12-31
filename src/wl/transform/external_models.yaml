@@ -153,6 +153,7 @@
     judged: DATE
     fetched_at: TIMESTAMP
     added: DATE
+    results_for: DATE
 - name: main.raw_review_grounds
   columns:
     slug: VARCHAR

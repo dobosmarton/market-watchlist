@@ -50,7 +50,12 @@ DATASETS = {
         "Reported figures",
         "companies/<slug>.md: the metric history table of reported figures",
     ),
-    "checks": Dataset(events.checks, "Checks", "research/<slug>.yaml: the checks, open first"),
+    "checks": Dataset(
+        events.checks,
+        "Checks",
+        "research/<slug>.yaml: the checks, open first, each with the day it is answered on "
+        "(marts.check_dates)",
+    ),
     "calendar": Dataset(
         events.calendar,
         "Calendar",

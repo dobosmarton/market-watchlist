@@ -158,7 +158,8 @@ class Check(_Record):
     id: str  # unique per company
     added: date  # the day the check was written
     question: str
-    due: date | None
+    due: date | None  # a fixed day that answers it
+    results_for: date | None  # the end of the period whose results answer it, dated by the marts
     status: CheckStatus
     result: str | None  # what the evidence showed, once no longer open
     judged: date | None
