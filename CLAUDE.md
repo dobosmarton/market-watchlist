@@ -1,9 +1,15 @@
 # market-watchlist: notes for Claude
 
 - Python 3.13, uv, src layout (`src/wl`). Run everything through `uv run` or `just`.
-- Before finishing any change, run `just check` (ruff format, ruff check, basedpyright strict,
-  ty, pytest with coverage ≥ 85%). All must pass; ty is informational. pytest runs on one
-  worker per core; pass `-n 0` to run a few tests in one process.
+- Check a change as far as it needs, before you commit it. All must pass; ty is informational.
+  - Only Markdown changed: nothing to run.
+  - Anything else, for a pull request: `uv run ruff format --check .`, `uv run ruff check .`,
+    `uv run basedpyright`, and the tests of what you changed, such as
+    `uv run pytest -n 0 --no-cov tests/test_marts.py`. For `ui/`: `pnpm --dir ui check`.
+    Leave the full suite to GitHub, which runs it for every pull request: it takes over 20
+    minutes on a machine with two cores. Say in the pull request which tests you ran.
+  - Anything else, straight to `main`: `just check`, the full suite with coverage ≥ 85%. pytest
+    runs on one worker per core.
 - Don't edit models while the scheduled jobs run: the 13:00 refresh until about 14:30, and the
   16:00 late pass (`wl refresh prices --stale`, `launchd/refresh.plist`) for a few minutes.
 - Tests never touch the network: mock HTTP with respx and keep payloads in `tests/fixtures/`.
