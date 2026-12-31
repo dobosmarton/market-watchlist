@@ -1002,7 +1002,7 @@ and the price providers. What remains worth knowing:
   valuation part a verdict needs. Until then their score gives no verdict; the thesis, the
   funding part and the industry readings still count.
 - **Insider trades**: the first `refresh insiders` fetches a year of Form 4s, one request
-  each at most ten a second (about two minutes for 300); later runs fetch only new ones. An
+  each, at most ten a second (about two minutes for 300); later runs fetch only new ones. An
   amended Form 4 (4/A) replaces the original's lines for the same person and day. Most US
   insider sales run under 10b5-1 plans set up months ahead, so they say less than a buy.
   Values in EUR use the latest ECB rate, not the one on the trade date.
