@@ -253,8 +253,7 @@
       chip.dataset.field = "action";
       chip.dataset.where = `slug=${p.slug}`;
       card.append(chip);
-      const changed = W.verdictSince(score);
-      if (changed) card.append(changed);
+      card.append(...W.verdictLines(score));
       if (score?.reasons) {
         const why = W.el("p", "wrl-why");
         const text = W.el("span");
@@ -594,8 +593,7 @@
       open.type = "button";
       open.setAttribute("aria-label", `Read the breakdown for ${c.company}`);
       open.addEventListener("click", () => W.go("company", c.slug));
-      const changed = W.verdictSince(c);
-      body.append(W.verdictChip(c), ...(changed ? [changed] : []), why, open);
+      body.append(W.verdictChip(c), ...W.verdictLines(c), why, open);
       li.append(W.chip(stance.get(c.slug)?.standing ?? "open", c.company), body);
       ul.append(li);
     }

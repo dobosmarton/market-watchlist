@@ -108,12 +108,13 @@
   cause from it. The scores are read before the rebuild, so on the old rules, and after it, on
   the new: every build of the marts goes through `pipeline.rebuild`, never `build_marts` alone,
   and a new `Job` needs its cause in `CAUSE_OF`.
-- A verdict change that came from the company, its price or a cause not known
-  (`review_wanted`) stands as `challenge_due` until a challenge of the new verdict in
-  `challenges:` of the company's research file answers it; one of our data, our rules or its
-  peers is an event (`verdict_moved`). A challenge never changes a score. The peers a
-  median is taken over are `marts.peers_compared`, read by `peer_valuation` and
-  `peer_sensitivity` alike.
+- A verdict change that came from the company, its price or a cause not known (`review_wanted`)
+  stands as `challenge_due` until a challenge of the new verdict in `challenges:` of the
+  company's research file answers it; one of our data, our rules or its peers is an event
+  (`verdict_moved`). Which challenge answers a verdict is decided once, in
+  `marts.latest_verdict_changes`, for the signals, the `score` tool and the dashboard. A
+  challenge never changes a score. The peers a median is taken over are `marts.peers_compared`,
+  read by `peer_valuation` and `peer_sensitivity` alike.
 - A company's cash, short-term investments and debt are worked out once, in
   `marts.balance_sheet` (annual report dates and interim period ends); `fin_annual` and
   `fin_ttm` read it, never their own formula. Net debt takes off cash and short-term

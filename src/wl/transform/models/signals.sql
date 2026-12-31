@@ -198,18 +198,7 @@ review_due AS (
     JOIN reported AS rep USING (slug)
     WHERE r.last_review IS NULL OR r.last_review < rep.date
 ),
--- each company's latest verdict crossing, with the latest bear-case review on or after it that
--- argued against the verdict it brought: a review of the verdict before answers nothing
-answered AS (
-    SELECT
-        v.*, c.date AS challenged, c.verdict AS challenged_verdict, c.outcome, c.note
-    FROM marts.verdict_changes AS v
-    LEFT JOIN main.raw_challenges AS c
-        ON c.slug = v.slug AND c.date >= v.as_of AND c.verdict = v.verdict
-    QUALIFY row_number() OVER (
-        PARTITION BY v.slug ORDER BY v.as_of DESC, c.date DESC NULLS LAST
-    ) = 1
-),
+latest_verdict_changes AS (SELECT * FROM marts.latest_verdict_changes),
 -- the shares we held of a company on a given day: the last trade up to that day
 held_on AS (
     SELECT r.slug, r.date,
@@ -745,8 +734,8 @@ found AS (
             ELSE printf(' (%s %+.1f points)', replace(moved_part, '_', ' '), moved_points) END
         || '; no bear-case review since',
         moved_points, TRUE, 'score', NULL
-    FROM answered
-    WHERE review_wanted AND challenged IS NULL
+    FROM latest_verdict_changes
+    WHERE review_wanted AND reviewed IS NULL
 
     UNION ALL
     SELECT
@@ -754,17 +743,17 @@ found AS (
         printf('Verdict moved from %s to %s because of %s; no bear-case review needed',
             before_verdict, verdict, because),
         moved_points, FALSE, 'score', NULL
-    FROM answered
+    FROM latest_verdict_changes
     WHERE NOT review_wanted
 
     UNION ALL
     SELECT
         slug, as_of, 'score', 'verdict_fragile',
         printf('The bear-case review of %s found the %s %s: %s',
-            strftime(challenged, '%-d %b %Y'), challenged_verdict,
+            strftime(reviewed, '%-d %b %Y'), verdict,
             CASE outcome WHEN 'artefact' THEN 'an artefact' ELSE outcome END, note),
         moved_points, TRUE, 'score', NULL
-    FROM answered
+    FROM latest_verdict_changes
     WHERE outcome IN ('fragile', 'artefact')
 )
 SELECT

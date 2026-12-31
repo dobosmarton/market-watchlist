@@ -632,6 +632,17 @@ def test_the_score_tool_shows_what_changed_the_verdict(loaded: Store) -> None:
     )  # fmt: skip
 
 
+def test_the_score_tool_shows_the_review_that_answers_the_change(loaded: Store) -> None:
+    crossed_to_buy(loaded)
+    with_challenges(loaded, challenged(CROSSED, "fragile"))
+
+    change = cast("Row", score_of(loaded, "acme")["verdict_change"])
+
+    assert (change["reviewed"], change["outcome"], change["note"]) == (
+        CROSSED.isoformat(), "fragile", "The case.",
+    )  # fmt: skip
+
+
 def test_the_score_tool_shows_no_change_for_a_verdict_that_held(loaded: Store) -> None:
     with_notes(loaded)
 

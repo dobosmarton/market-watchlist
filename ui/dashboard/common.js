@@ -90,23 +90,31 @@ window.WRL = (() => {
     span.setAttribute("aria-label", `${text}: ${lines.join("; ")}`);
     return span;
   };
-  // what our view rests on, as a "Grounds:" line under a company's view: the view, since when,
-  // and the grounds the review that set it names
-  const grounds = (co) => {
-    if (!co?.view_grounds) return null;
+  // names the field of a company's row that a node shows
+  const cite = (node, source, field, slug) => {
+    node.dataset.source = source;
+    node.dataset.field = field;
+    node.dataset.where = `slug=${slug}`;
+    return node;
+  };
+  // a line that opens with a glossary term, such as "Grounds: ..."
+  const termLine = (key, rest, shown) => {
     const line = el("p", "wrl-why");
     const label = el("b");
-    label.append(term("Grounds"), ": ");
-    const text = el(
-      "span",
-      null,
-      `${(STANCE[co.view] ?? STANCE.open).label.toLowerCase()} since ${day(parse(co.view_since))}, on ${co.view_grounds}`,
-    );
-    text.dataset.source = "companies";
-    text.dataset.field = "view_grounds";
-    text.dataset.where = `slug=${co.slug}`;
-    line.append(label, text);
+    label.append(term(key), rest);
+    line.append(label, shown);
     return line;
+  };
+  // what our view rests on: the view, since when, and the grounds the review that set it names
+  const grounds = (co) => {
+    if (!co?.view_grounds) return null;
+    const view = (STANCE[co.view] ?? STANCE.open).label.toLowerCase();
+    const text = `${view} since ${day(parse(co.view_since))}, on ${co.view_grounds}`;
+    return termLine(
+      "Grounds",
+      ": ",
+      cite(el("span", null, text), "companies", "view_grounds", co.slug),
+    );
   };
   const capitalized = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
   // the score's verdict as a chip that explains the score (from the glossary) when pointed at
@@ -124,15 +132,24 @@ window.WRL = (() => {
   const verdictSince = (score) => {
     if (!score?.verdict_since) return null;
     const since = `${capitalized(score.verdict)} since ${day(parse(score.verdict_since))}`;
-    const cause = score.verdict_because
-      ? `, because of ${score.verdict_because}.`
-      : "; the cause was not recorded.";
-    const line = el("p", "wrl-muted", `${since} (${score.verdict_before} before)${cause}`);
-    line.dataset.source = "scores";
-    line.dataset.field = "verdict_because";
-    line.dataset.where = `slug=${score.slug}`;
-    return line;
+    // the review explains a change from before causes were recorded
+    const unknown = score.review_date ? "" : "; the cause was not recorded";
+    const cause = score.verdict_because ? `, because of ${score.verdict_because}` : unknown;
+    const text = `${since} (${score.verdict_before} before)${cause}.`;
+    return cite(el("p", "wrl-muted", text), "scores", "verdict_because", score.slug);
   };
+  // the bear-case review of the verdict: its outcome and why, or nothing without one
+  const verdictReview = (score) => {
+    if (!score?.review_date) return null;
+    const text = `${score.review_outcome}. ${score.review_note}`;
+    return termLine(
+      "Verdict review",
+      `, ${day(parse(score.review_date))}: `,
+      cite(el("span", null, text), "scores", "review_note", score.slug),
+    );
+  };
+  // what stands under a verdict: when and why it last changed, and its review
+  const verdictLines = (score) => [verdictSince(score), verdictReview(score)].filter(Boolean);
   const PARTS = [
     { key: "thesis", label: "Thesis" },
     { key: "quality", label: "Business quality" },
@@ -282,7 +299,7 @@ window.WRL = (() => {
     explained,
     grounds,
     verdictChip,
-    verdictSince,
+    verdictLines,
     PARTS,
     METRIC,
     RULESET,

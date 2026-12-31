@@ -248,6 +248,8 @@ TABLES = {
     "crossing older than score_steps), largest_cause: the one with the most points towards it, "
     "because: both in words, causes: every cause's points and a line or gate that changed, "
     "review_wanted: whether it asks for a bear-case review",
+    "latest_verdict_changes": "each company's latest row of verdict_changes with the bear-case "
+    "review that answers it (reviewed, outcome, note; null while none does)",
     "score_steps": "what each step of a refresh (a job, the rebuild of the marts, or a change "
     "between two runs) did to a company's score: its cause and the score, verdict, gate and "
     "buy_from before and after; only the steps that moved something; never rewritten",
@@ -572,7 +574,7 @@ def score_of(store: Store, slug: str) -> Row:
     return {
         **_cleaned(found[0]),
         "parts": [_cleaned(row) for row in parts],
-        "verdict_change": _latest_verdict_change(store, slug),
+        "verdict_change": _company_row(store, "latest_verdict_changes", slug),
         "own_history": [_cleaned(row) for row in history],
         "fragility": [_cleaned(row) for row in fragility],
         "industry": _company_row(store, "peer_valuation", slug),
@@ -584,14 +586,6 @@ def score_of(store: Store, slug: str) -> Row:
         "strength": _company_row(store, "strength", slug),
         "progress": _company_row(store, "progress", slug),
     }
-
-
-def _latest_verdict_change(store: Store, slug: str) -> Row | None:
-    found = store.query(
-        "SELECT * EXCLUDE (slug) FROM verdict_changes WHERE slug = ? ORDER BY as_of DESC LIMIT 1",
-        [slug],
-    )
-    return _cleaned(found[0]) if found else None
 
 
 def _peers_of(store: Store, slug: str) -> list[Row]:
@@ -871,8 +865,8 @@ def _in_millions(row: Row) -> Row:
 
 # marts with at most one row per company
 type _CompanyTable = Literal[
-    "peer_valuation", "peer_sensitivity", "funding", "dilution", "quality", "strength",
-    "progress", "positions",
+    "latest_verdict_changes", "peer_valuation", "peer_sensitivity", "funding", "dilution",
+    "quality", "strength", "progress", "positions",
 ]  # fmt: skip
 
 
@@ -1240,8 +1234,9 @@ def build_server(settings: Settings) -> MCPServer:  # noqa: C901, PLR0915  (a sm
 
         parts: those of its ruleset among thesis, quality, history, peers, strength, progress,
         funding, dilution, long_term and hype, each from -2 (against buying) to +2 (for) with
-        its weight and reason. verdict_change: the last time its verdict changed, and because
-        of what (see verdict_changes in `describe`); null if it never did.
+        its weight and reason. verdict_change: the last time its verdict changed, because of
+        what, and the bear-case review of it (see verdict_changes and latest_verdict_changes in
+        `describe`); null if it never did.
         own_history: today's multiples against the company's monthly history (percentile 10 =
         cheaper than in nine months of ten). fragility: per part of the score as last logged
         (as_of, today's after a refresh), the points it adds and score_without, the score had

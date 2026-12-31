@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import json
-from datetime import date
-from typing import TYPE_CHECKING
+from datetime import date, timedelta
+from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
 
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
 TODAY = date(2026, 11, 20)
 RESULTS = date(2027, 2, 12)
+CROSSED = date(2026, 11, 13)  # the day the verdict changed
 
 
 def _no_record(_store: Store) -> dict[str, object]:
@@ -97,38 +98,66 @@ def _logged(store: Store, as_of: date, verdict: str) -> None:
     )
 
 
-def _verdict_line(sources: Sources) -> tuple[object, ...]:
+class Verdicts(NamedTuple):
+    before: str
+    now: str
+
+
+@pytest.fixture
+def changed(sources: Sources) -> Verdicts:
+    """Log that ACME's verdict became what it is on CROSSED."""
+    with_peers(sources.store, 15.0, 18.333, 22.0)  # without a valuation there is no verdict
+    [row] = scores.scores(sources)
+    now = str(row["verdict"])
+    before = "sell" if now != "sell" else "hold"
+    _logged(sources.store, CROSSED - timedelta(days=1), before)
+    _logged(sources.store, CROSSED, now)
+    return Verdicts(before, now)
+
+
+def _change_shown(sources: Sources) -> tuple[object, ...]:
     [row] = scores.scores(sources)
     return (row["verdict_since"], row["verdict_before"], row["verdict_because"])
 
 
-def test_a_verdict_that_never_changed_has_no_line(sources: Sources) -> None:
-    assert _verdict_line(sources) == (None, None, None)
+def _review_shown(sources: Sources) -> tuple[object, ...]:
+    [row] = scores.scores(sources)
+    return (row["review_date"], row["review_outcome"], row["review_note"])
 
 
-@pytest.mark.parametrize(
-    ("cause", "because"),
-    [
-        pytest.param("figures", "figures added or corrected for past periods", id="a cause"),
-        pytest.param(None, None, id="older than the step log"),
-    ],
-)
-def test_a_verdict_says_since_when_and_why(
-    sources: Sources, cause: str | None, because: str | None
+def test_a_verdict_that_never_changed_shows_no_change(sources: Sources) -> None:
+    assert _change_shown(sources) == (None, None, None)
+
+
+def test_a_change_older_than_the_step_log_shows_no_cause(
+    sources: Sources, changed: Verdicts
 ) -> None:
-    with_peers(sources.store, 15.0, 18.333, 22.0)  # without a valuation there is no verdict
-    [now] = scores.scores(sources)
-    before = "sell" if now["verdict"] != "sell" else "hold"
-    _logged(sources.store, date(2026, 11, 12), before)
-    _logged(sources.store, date(2026, 11, 13), str(now["verdict"]))
-    if cause is not None:
-        sources.store.query(
-            "INSERT INTO score_steps VALUES ('2026-11-14 11:00', 1, 'acme', 'financials', ?, "
-            "50, 50, ?, ?, NULL, NULL, 65, 65, '2026-11-14 11:00')",
-            [cause, before, now["verdict"]],
-        )
+    assert _change_shown(sources) == (CROSSED, changed.before, None)
 
-    assert _verdict_line(sources) == (date(2026, 11, 13), before, because)
+
+def test_a_verdict_says_since_when_and_why(sources: Sources, changed: Verdicts) -> None:
+    sources.store.query(
+        "INSERT INTO score_steps VALUES ('2026-11-14 11:00', 1, 'acme', 'financials', 'figures', "
+        "50, 50, ?, ?, NULL, NULL, 65, 65, '2026-11-14 11:00')",
+        [changed.before, changed.now],
+    )
+
+    because = "figures added or corrected for past periods"
+    assert _change_shown(sources) == (CROSSED, changed.before, because)
+
+
+@pytest.mark.usefixtures("changed")
+def test_a_verdict_no_review_answers_shows_none(sources: Sources) -> None:
+    assert _review_shown(sources) == (None, None, None)
+
+
+def test_a_verdict_shows_the_review_that_answers_it(sources: Sources, changed: Verdicts) -> None:
+    sources.store.query(
+        "INSERT INTO raw_challenges VALUES ('acme', ?, ?, 'fragile', 'Why.', '2026-11-20 12:00')",
+        [TODAY, changed.now],
+    )
+
+    assert _review_shown(sources) == (TODAY, "fragile", "Why.")
 
 
 # ---------------------------------------------------------------- the rest of the pages

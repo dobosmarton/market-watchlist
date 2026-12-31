@@ -145,9 +145,10 @@ A file whose review moves the view without them does not load, and the `thesis` 
 score's thesis reason say what the view rests on.
 
 A bear-case review of a verdict that moved goes under `challenges:`, oldest first and at most
-one a day: its `date`, the `verdict` challenged, the `outcome` (`stands`; `fragile` when the
-verdict rests on one part or one peer; `artefact` when the company's own inputs would not
-have crossed the line, and what it is compared with or a rule of the score did) and a `note`. See [A verdict that moves](#a-verdict-that-moves).
+one a day of each verdict: its `date`, the `verdict` challenged, the `outcome` (`stands`;
+`fragile` when the verdict rests on one part or one peer; `artefact` when the company's own
+inputs would not have crossed the line, and what it is compared with or a rule of the score did)
+and a `note`. See [A verdict that moves](#a-verdict-that-moves).
 
 ### Positions
 
