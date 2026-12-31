@@ -108,17 +108,30 @@ window.WRL = (() => {
     line.append(label, text);
     return line;
   };
+  const capitalized = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
   // the score's verdict as a chip that explains the score (from the glossary) when pointed at
   const verdictChip = (score) => {
-    const action = score?.action ?? "no verdict yet";
     const chip = el(
       "span",
       `wrl-verdict wrl-verdict-${score?.verdict ?? "none"} wrl-term`,
-      `${action.charAt(0).toUpperCase()}${action.slice(1)}`,
+      capitalized(score?.action ?? "no verdict yet"),
     );
     chip.tabIndex = 0;
     chip.dataset.term = "Decision score";
     return chip;
+  };
+  // since when the verdict is what it is and what changed it, or nothing if it never changed
+  const verdictSince = (score) => {
+    if (!score?.verdict_since) return null;
+    const since = `${capitalized(score.verdict)} since ${day(parse(score.verdict_since))}`;
+    const cause = score.verdict_because
+      ? `, because of ${score.verdict_because}.`
+      : "; the cause was not recorded.";
+    const line = el("p", "wrl-muted", `${since} (${score.verdict_before} before)${cause}`);
+    line.dataset.source = "scores";
+    line.dataset.field = "verdict_because";
+    line.dataset.where = `slug=${score.slug}`;
+    return line;
   };
   const PARTS = [
     { key: "thesis", label: "Thesis" },
@@ -269,6 +282,7 @@ window.WRL = (() => {
     explained,
     grounds,
     verdictChip,
+    verdictSince,
     PARTS,
     METRIC,
     RULESET,

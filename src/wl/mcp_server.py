@@ -242,7 +242,15 @@ TABLES = {
     "each",
     "verdict_changes": "one row per company and logged day (score_log) whose verdict differs "
     "from the day logged before (before_as_of, before_verdict, before_score), both with a "
-    "verdict; moved_part and moved_points: the part that moved the score most, in score points",
+    "verdict; moved_part and moved_points: the part that moved the score most, in score points; "
+    "cause: whose change brought the new verdict in (company, price, figures: added or corrected "
+    "for past periods, peers, industry: our industry file, trade, rules, untraced; null for a "
+    "crossing older than score_steps), largest_cause: the one with the most points towards it, "
+    "because: both in words, causes: every cause's points and a line or gate that changed, "
+    "review_wanted: whether it asks for a bear-case review",
+    "score_steps": "what each step of a refresh (a job, the rebuild of the marts, or a change "
+    "between two runs) did to a company's score: its cause and the score, verdict, gate and "
+    "buy_from before and after; only the steps that moved something; never rewritten",
     "raw_challenges": "bear-case reviews of a verdict that crossed a line, from the research "
     "files (challenges): date, the verdict challenged, outcome (stands, fragile, artefact) and "
     "note; a challenge never changes a score",
@@ -564,6 +572,7 @@ def score_of(store: Store, slug: str) -> Row:
     return {
         **_cleaned(found[0]),
         "parts": [_cleaned(row) for row in parts],
+        "verdict_change": _latest_verdict_change(store, slug),
         "own_history": [_cleaned(row) for row in history],
         "fragility": [_cleaned(row) for row in fragility],
         "industry": _company_row(store, "peer_valuation", slug),
@@ -575,6 +584,14 @@ def score_of(store: Store, slug: str) -> Row:
         "strength": _company_row(store, "strength", slug),
         "progress": _company_row(store, "progress", slug),
     }
+
+
+def _latest_verdict_change(store: Store, slug: str) -> Row | None:
+    found = store.query(
+        "SELECT * EXCLUDE (slug) FROM verdict_changes WHERE slug = ? ORDER BY as_of DESC LIMIT 1",
+        [slug],
+    )
+    return _cleaned(found[0]) if found else None
 
 
 def _peers_of(store: Store, slug: str) -> list[Row]:
@@ -1125,9 +1142,12 @@ def build_server(settings: Settings) -> MCPServer:  # noqa: C901, PLR0915  (a sm
         do, see `positions`) and score (the decision score's verdict, buy
         or sell, or research for a company that would score buy once a research round forms
         our view, as a standing row; see `scores`; challenge_due, standing from the day a
-        company's verdict last moved until a bear-case review in its research file answers
-        it, and verdict_fragile while the latest such review found the verdict fragile or an
-        artefact), trial (ClinicalTrials.gov, for a company with trials_sponsor: trial_status,
+        company's verdict last moved because of the company, its price or a cause not known,
+        until a bear-case review of the new verdict in its research file answers it;
+        verdict_fragile while the latest such review found the verdict fragile or an
+        artefact; and verdict_moved, an event, for a verdict moved by our data, our rules or
+        the company's peers, which asks for no review), trial (ClinicalTrials.gov, for a
+        company with trials_sponsor: trial_status,
         trial_date_moved when a primary completion moved by more than 30 days,
         trial_results_posted, dated by the registry's update; a running trial's estimated
         primary completion is also a calendar event) and industry (series_move, standing, on
@@ -1220,7 +1240,8 @@ def build_server(settings: Settings) -> MCPServer:  # noqa: C901, PLR0915  (a sm
 
         parts: those of its ruleset among thesis, quality, history, peers, strength, progress,
         funding, dilution, long_term and hype, each from -2 (against buying) to +2 (for) with
-        its weight and reason.
+        its weight and reason. verdict_change: the last time its verdict changed, and because
+        of what (see verdict_changes in `describe`); null if it never did.
         own_history: today's multiples against the company's monthly history (percentile 10 =
         cheaper than in nine months of ten). fragility: per part of the score as last logged
         (as_of, today's after a refresh), the points it adds and score_without, the score had

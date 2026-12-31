@@ -198,12 +198,14 @@ review_due AS (
     JOIN reported AS rep USING (slug)
     WHERE r.last_review IS NULL OR r.last_review < rep.date
 ),
--- each company's latest verdict crossing, with the latest bear-case review on or after it
+-- each company's latest verdict crossing, with the latest bear-case review on or after it that
+-- argued against the verdict it brought: a review of the verdict before answers nothing
 answered AS (
     SELECT
         v.*, c.date AS challenged, c.verdict AS challenged_verdict, c.outcome, c.note
     FROM marts.verdict_changes AS v
-    LEFT JOIN main.raw_challenges AS c ON c.slug = v.slug AND c.date >= v.as_of
+    LEFT JOIN main.raw_challenges AS c
+        ON c.slug = v.slug AND c.date >= v.as_of AND c.verdict = v.verdict
     QUALIFY row_number() OVER (
         PARTITION BY v.slug ORDER BY v.as_of DESC, c.date DESC NULLS LAST
     ) = 1
@@ -727,21 +729,33 @@ found AS (
     FROM marts.scores
     WHERE verdict IN ('buy', 'sell') OR action = 'research first'
 
-    -- a verdict that crossed a line wants a bear-case review: the company's latest crossing
-    -- (marts.verdict_changes) stands as challenge_due until a challenge in its research file
-    -- is dated on or after it, then as verdict_fragile while the latest such challenge found
-    -- the verdict fragile or an artefact. A challenge never changes the score.
+    -- a verdict that crossed a line because of the company or its price, or for a reason not
+    -- known, wants a bear-case review: the company's latest crossing (marts.verdict_changes)
+    -- stands as challenge_due until a challenge of that verdict in its research file is dated
+    -- on or after it, then as verdict_fragile while the latest such challenge found the
+    -- verdict fragile or an artefact. A challenge never changes the score. Any other crossing
+    -- is an event of its day, verdict_moved.
     UNION ALL
     SELECT
         slug, as_of, 'score', 'challenge_due',
         printf('Verdict moved from %s to %s on %s', before_verdict, verdict,
             strftime(as_of, '%-d %b %Y'))
+        || CASE WHEN because IS NULL THEN '' ELSE ' because of ' || because END
         || CASE WHEN moved_part IS NULL THEN ''
             ELSE printf(' (%s %+.1f points)', replace(moved_part, '_', ' '), moved_points) END
         || '; no bear-case review since',
         moved_points, TRUE, 'score', NULL
     FROM answered
-    WHERE challenged IS NULL
+    WHERE review_wanted AND challenged IS NULL
+
+    UNION ALL
+    SELECT
+        slug, as_of, 'score', 'verdict_moved',
+        printf('Verdict moved from %s to %s because of %s; no bear-case review needed',
+            before_verdict, verdict, because),
+        moved_points, FALSE, 'score', NULL
+    FROM answered
+    WHERE NOT review_wanted
 
     UNION ALL
     SELECT

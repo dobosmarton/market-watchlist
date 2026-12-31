@@ -22,9 +22,8 @@ from typing import TYPE_CHECKING
 from wl import trades_file, watchlist_file
 from wl.config import load_watchlist
 from wl.export import write_exports
-from wl.marts import build_marts
 from wl.models import OWNER, ListChange, ListChangeKind
-from wl.pipeline import CORE_JOBS, Job, RunReport, run_refresh
+from wl.pipeline import CORE_JOBS, Job, RunReport, rebuild, run_refresh
 from wl.sources.trades import (
     SHARE_ROUNDING,
     NewTrade,
@@ -125,7 +124,7 @@ def set_buyable(settings: Settings, slug: str, *, buyable: bool, today: date) ->
     watchlist_file.replace(path, company)
     with Store.open(settings) as store:
         store.sync_watchlist(load_watchlist(path))
-    build_marts(settings)
+    rebuild(settings)
     change: ListChangeKind = "buyable" if buyable else "not_buyable"
     reason = "Your broker offers it now" if buyable else "Your broker does not offer it"
     _log(settings, company, change, Why(OWNER, reason, today))
@@ -272,7 +271,7 @@ def _forget(settings: Settings, slug: str) -> None:
     with Store.open(settings) as store:
         store.delete_company(slug)
         store.sync_watchlist(load_watchlist(settings.watchlist_path))
-    build_marts(settings)
+    rebuild(settings)
 
 
 def _shelve(settings: Settings, slug: str) -> None:
@@ -280,7 +279,7 @@ def _shelve(settings: Settings, slug: str) -> None:
     with Store.open(settings) as store:
         store.retire_company(slug)
         store.sync_watchlist(load_watchlist(settings.watchlist_path))
-    build_marts(settings)
+    rebuild(settings)
 
 
 def _log(settings: Settings, company: Company, change: ListChangeKind, why: Why) -> None:

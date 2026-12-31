@@ -97,8 +97,15 @@
   rows logged before rulesets have none and count as established. The backtests use only
   what was known on each past day (an annual report from `marts.annual_reports`' date on)
   and today's thresholds: never tune a threshold to them.
-- A verdict change (`marts.verdict_changes`) stands as `challenge_due` until `challenges:` in
-  the company's research file answers it; a challenge never changes a score. The peers a
+- Every step of a refresh logs what it did to each score (`score_steps`, written by
+  `wl.score_steps`; history like the score log), and `marts.verdict_changes` takes a crossing's
+  cause from it. The scores are read before the rebuild, so on the old rules, and after it, on
+  the new: every build of the marts goes through `pipeline.rebuild`, never `build_marts` alone,
+  and a new `Job` needs its cause in `CAUSE_OF`.
+- A verdict change that came from the company, its price or a cause not known
+  (`review_wanted`) stands as `challenge_due` until a challenge of the new verdict in
+  `challenges:` of the company's research file answers it; one of our data, our rules or its
+  peers is an event (`verdict_moved`). A challenge never changes a score. The peers a
   median is taken over are `marts.peers_compared`, read by `peer_valuation` and
   `peer_sensitivity` alike.
 - A company's cash, short-term investments and debt are worked out once, in

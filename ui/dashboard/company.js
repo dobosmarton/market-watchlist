@@ -518,6 +518,8 @@
         `${score.coverage_pct}% of the weight has data${score.ruleset ? ` on the ${W.RULESET[score.ruleset] ?? score.ruleset} rules` : ""}${score.gate ? `; ${score.gate}` : ""}`,
       ),
     );
+    const changed = W.verdictSince(score);
+    if (changed) el.append(changed);
   });
   company("co-score-parts", (ul, co) => {
     ul.replaceChildren();

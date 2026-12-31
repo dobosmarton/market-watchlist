@@ -40,6 +40,7 @@ if TYPE_CHECKING:
         PriceBar,
         PriceHistory,
         ResearchNote,
+        ScoreStep,
         SeriesClose,
         ShortInterest,
         StatementFigure,
@@ -134,7 +135,7 @@ CREATE TABLE IF NOT EXISTS raw_review_grounds (
 CREATE TABLE IF NOT EXISTS raw_challenges (
     slug VARCHAR NOT NULL, date DATE NOT NULL, verdict VARCHAR NOT NULL,
     outcome VARCHAR NOT NULL, note VARCHAR NOT NULL, fetched_at TIMESTAMP NOT NULL,
-    PRIMARY KEY (slug, date)
+    PRIMARY KEY (slug, date, verdict)
 );
 CREATE TABLE IF NOT EXISTS raw_trades (
     id VARCHAR PRIMARY KEY, seq INTEGER NOT NULL, slug VARCHAR NOT NULL, date DATE NOT NULL,
@@ -218,6 +219,15 @@ CREATE TABLE IF NOT EXISTS score_part_log (
     weight DOUBLE NOT NULL, metric VARCHAR, scale_version INTEGER NOT NULL,
     logged_at TIMESTAMP NOT NULL,
     PRIMARY KEY (as_of, slug, part)
+);
+CREATE TABLE IF NOT EXISTS score_steps (
+    run_at TIMESTAMP NOT NULL, seq INTEGER NOT NULL, slug VARCHAR NOT NULL,
+    step VARCHAR NOT NULL, cause VARCHAR NOT NULL,
+    score_before DOUBLE NOT NULL, score_after DOUBLE NOT NULL,
+    verdict_before VARCHAR, verdict_after VARCHAR, gate_before VARCHAR, gate_after VARCHAR,
+    buy_from_before DOUBLE NOT NULL, buy_from_after DOUBLE NOT NULL,
+    logged_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (run_at, seq, slug)
 );
 CREATE TABLE IF NOT EXISTS raw_statement_figures (
     slug VARCHAR NOT NULL, concept VARCHAR NOT NULL, tag VARCHAR NOT NULL,
@@ -349,6 +359,7 @@ class Store:
         self._con = con
         if not read_only:
             self._con.execute(_SCHEMA)
+            self._key_challenges_by_verdict()
         self._con.execute("SET search_path = 'main,marts'")
         if not read_only:
             self._sync_concept_map()
@@ -556,6 +567,10 @@ class Store:
 
         return len(self.query("SELECT slug FROM score_log WHERE as_of = ?", [as_of]))
 
+    def log_steps(self, steps: Sequence[ScoreStep]) -> int:
+        """Record what a step of a refresh did to the scores (see ``wl.score_steps``)."""
+        return self._write("INSERT INTO score_steps", steps, at="logged_at")
+
     def replace_industries(self, files: Sequence[IndustryFile]) -> int:
         """Replace every industry, with its members, peers and evidence, by the files'."""
         with self._transaction():
@@ -686,6 +701,16 @@ class Store:
         self._con.commit()
 
     # ------------------------------------------------------------------ reads
+    def has_mart(self, name: str) -> bool:
+        """Whether this mart exists: a store whose marts were never built has none."""
+        return bool(
+            self.query(
+                "SELECT 1 FROM information_schema.tables "
+                "WHERE table_schema = 'marts' AND table_name = ?",
+                [name],
+            )
+        )
+
     def query(self, sql: str, params: Sequence[object] = ()) -> list[Row]:
         cursor = self._con.execute(sql, list(params))
         names = [column[0] for column in cursor.description]
@@ -811,6 +836,20 @@ class Store:
         )
 
     # ------------------------------------------------------------------ concept map
+    def _key_challenges_by_verdict(self) -> None:
+        """Bring a store made when a company had one challenge a day to one of each verdict."""
+        keys = self.query(
+            "SELECT constraint_column_names AS columns FROM duckdb_constraints() "
+            "WHERE table_name = 'raw_challenges' AND constraint_type = 'PRIMARY KEY'"
+        )
+        if [key["columns"] for key in keys] != [["slug", "date"]]:
+            return
+        with self._transaction():  # DuckDB cannot change a table's key in place
+            self._con.execute("ALTER TABLE raw_challenges RENAME TO challenges_by_day")
+            self._con.execute(_SCHEMA)
+            self._con.execute("INSERT INTO raw_challenges SELECT * FROM challenges_by_day")
+            self._con.execute("DROP TABLE challenges_by_day")
+
     def _sync_concept_map(self) -> None:
         """Rewrite ``concept_map`` from ``concepts.py`` so the marts always use the code's map."""
         with self._transaction():

@@ -27,12 +27,13 @@
 #          status: open (the default) | passed | partly | failed | dropped; once it is no
 #          longer open, give the result and the date it was judged.
 # challenges  bear-case reviews of a verdict of the decision score that crossed a line
-#          (marts.verdict_changes), oldest first, at most one a day. verdict: the verdict
-#          challenged (buy | hold | sell). outcome: stands | fragile (it rests on one part or
+#          (marts.verdict_changes), oldest first, at most one a day of each verdict. verdict:
+#          the verdict challenged (buy | hold | sell). outcome: stands | fragile (it rests on one part or
 #          one peer) | artefact (the company's own inputs would not have crossed the line;
 #          what it is compared with, or a rule of the score, did).
-#          A crossing stands as a challenge_due signal until a challenge dated on or after it
-#          is on file; a challenge never changes the score.
+#          A crossing that asks for a review stands as a challenge_due signal until a challenge
+#          of the new verdict, dated on or after it, is on file; a challenge never changes the
+#          score.
 # events   dated things to watch. kind: results (the default) | ex_dividend | dividend |
 #          guidance | event. confirmed: true when the company announced the date. A date
 #          here replaces Yahoo's estimate of the same kind within 45 days.

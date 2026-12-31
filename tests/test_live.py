@@ -12,7 +12,7 @@ import respx
 from mcp import Client
 from mcp.server.mcpserver.exceptions import ToolError
 
-from wl import live, watchlist_file
+from wl import live, pipeline, watchlist_file
 from wl.config import load_watchlist
 from wl.mcp_server import build_server, lookup
 from wl.models import PriceBar
@@ -83,7 +83,7 @@ def refresh(monkeypatch: pytest.MonkeyPatch) -> FakeRefresh:
     fake = FakeRefresh()
     monkeypatch.setattr(live, "run_refresh", fake)
     # the marts are views over the raw tables: new rows show without a (one-second) rebuild
-    monkeypatch.setattr(live, "build_marts", _no_rebuild)
+    monkeypatch.setattr(pipeline, "build_marts", _no_rebuild)
     return fake
 
 

@@ -193,9 +193,12 @@ class _File(_Strict):
         return self
 
     @model_validator(mode="after")
-    def _one_challenge_a_day_oldest_first(self) -> Self:
-        if not _oldest_first_one_a_day([challenge.date for challenge in self.challenges]):
-            msg = "challenges must be oldest first, at most one a day"
+    def _one_challenge_a_day_of_each_verdict_oldest_first(self) -> Self:
+        """Allow two on one day: a refresh can move a verdict again on the day of its review."""
+        days = [challenge.date for challenge in self.challenges]
+        distinct = {(challenge.date, challenge.verdict) for challenge in self.challenges}
+        if days != sorted(days) or len(distinct) < len(self.challenges):
+            msg = "challenges must be oldest first, at most one a day of each verdict"
             raise ValueError(msg)
         return self
 

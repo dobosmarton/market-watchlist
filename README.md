@@ -29,7 +29,8 @@ src/wl/sources/                public sources: prices, FX, filed figures, filing
       │  typed records: FxRate, PriceBar, Fact, Filing, InsiderTrade, CalendarEvent, ...
       ▼
 raw_* tables, companies,       DuckDB file
-score_log, selection_log       (the two logs are history: past days are never rewritten)
+score_log, score_steps,        (the logs are history: past days are never rewritten)
+selection_log
       │  concept_map: US-GAAP, IFRS and manual tags → one concept set
       ▼
 marts.valuation, signals,      SQLMesh view models in src/wl/transform/, built after
@@ -356,10 +357,33 @@ peers, the lowest and highest peer median with any one peer left out (`marts.pee
 holds the peers the median is taken over), and the company's multiple against each. The
 `score` tool shows both, the first for the score as last logged.
 
-The latest crossing stands as a `challenge_due` signal until a bear-case review, a review
-whose only job is to argue against the move, is on file under `challenges:` in the company's
-research file, dated on or after it. While the latest such review found the verdict fragile
-or an artefact, `verdict_fragile` keeps it in view. A challenge never changes a score: an
+It also says why. A refresh reads every score after each of its jobs, and once more after it
+rebuilds the marts, so the difference between two readings is what that step did
+(`score_steps`): the jobs run on the old rules, the rebuild brings in the new. A crossing's
+`cause` is that of the step that brought the new verdict in, which can be one that moved a gate
+or the buy line and not the score:
+
+| Cause | The step | Asks for a review |
+| --- | --- | --- |
+| `company` | your research notes, or figures that reach a newer period | yes |
+| `price` | its closes, the exchange rates, its own multiple | yes |
+| `untraced` | a change between two runs, or a step whose scores could not be read | yes |
+| `figures` | figures added or corrected for past periods | no |
+| `peers` | its peers' prices and figures, the industry averages | no |
+| `industry` | your industry file: its readings and its list of peers | no |
+| `trade` | your own trades, which a gate can depend on | no |
+| `rules` | the rebuild: a changed model | no |
+
+`causes` gives each one's points. A crossing also asks for a review when a cause marked yes
+gave it the most points and another only tipped it over the line. When a price and a peer move
+in one refresh, the total is exact and the split follows the order the jobs run in. Crossings
+from before the steps were logged have no cause, and ask for one.
+
+The latest crossing that asks for a review stands as a `challenge_due` signal until a bear-case
+review, a review whose only job is to argue against the move, is on file under `challenges:` in
+the company's research file, of the new verdict and dated on or after the crossing. While the
+latest such review found the verdict fragile or an artefact, `verdict_fragile` keeps it in
+view. Any other crossing is an event, `verdict_moved`. A challenge never changes a score: an
 artefact is fixed at its cause, the data or the rule.
 
 ### Trials and sector series
@@ -647,8 +671,9 @@ thing worth a look, computed from the stored data whenever the marts build.
 - score: the decision score's verdict (see [The decision score](#the-decision-score)), `buy`
   or `sell` as a standing row; `held` tells "consider adding" from "consider buying" (for a
   small bet, "add on proof" from "start small"). `challenge_due` stands from the day a
-  company's verdict last moved until a bear-case review answers it, and `verdict_fragile`
-  while that review found the verdict fragile or an artefact (see
+  company's verdict last moved because of the company or its price until a bear-case review
+  answers it, and `verdict_fragile` while that review found the verdict fragile or an
+  artefact; `verdict_moved` tells of a verdict moved by your data, the rules or its peers (see
   [A verdict that moves](#a-verdict-that-moves)).
 
 Every row also says whether you hold the company (`held`); those rows come first, and

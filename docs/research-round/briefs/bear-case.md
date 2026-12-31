@@ -74,6 +74,12 @@ with Store.open(Settings(), read_only=True) as s:
         "logged": s.query(
             "SELECT as_of, score, verdict, gate, buy_from, sell_to, logged_at FROM score_log "
             "WHERE slug = ? AND as_of IN (?, ?) ORDER BY as_of", [slug, *days]),
+        "steps": s.query(
+            "SELECT t.* EXCLUDE (slug, run_at, seq) FROM score_steps AS t "
+            "JOIN score_log AS a ON a.slug = t.slug AND a.as_of = ? "
+            "JOIN score_log AS b ON b.slug = t.slug AND b.as_of = ? "
+            "WHERE t.slug = ? AND t.logged_at > a.logged_at AND t.logged_at <= b.logged_at "
+            "ORDER BY t.run_at, t.seq", [*days, slug]),
         "parts_logged": s.query(
             "SELECT f.as_of, f.part, f.part_score, f.weight, f.points, f.score_without, "
             "f.crosses, p.metric, p.scale_version FROM score_fragility AS f "
@@ -98,7 +104,11 @@ It prints:
 - `verdict_change`: the latest crossing. `before_as_of` and `as_of` are the two logged days
   (each dated by its closing prices), `before_verdict` and `verdict`, `before_score` and
   `score`, and `moved_part` and `moved_points`: the part that moved the score most and by how
-  many score points.
+  many score points. `because` says whose change it was, from what each step of the refreshes
+  in between did to the score, and `causes` gives every cause's points and any buy line or gate
+  that changed (empty for a crossing from before those steps were logged).
+- `steps`: those steps in order, each with its `cause` and the score, verdict, gate and buy line
+  before and after it.
 - `logged` and `parts_logged`: the score and each part on the two days, with its points,
   `score_without` and `crosses` (below) as they stood that day. A part listed on one day only
   counts 0 on the other. A different `scale_version` on the two days means the rule behind
@@ -167,7 +177,9 @@ share of the points. The inputs are of these kinds:
 - a line or a gate moved while the score barely did (`logged`: `buy_from`, `sell_to` and
   `gate` on the two days); then `moved_part` is only the largest of small moves.
 
-Several parts can move at once: list each that moved by more than one point.
+Several parts can move at once: list each that moved by more than one point. Start from
+`causes` and `steps` where they are given, and check them against the inputs: they say which
+step moved the score, not whether what it brought in is right.
 
 ### 2. Is it an artefact?
 
@@ -231,7 +243,8 @@ The YAML templates below show the fields; indent the items as the file already d
 files put a list's `- ` at the same column as its key).
 
 1. **The review**, `<bear_cases_dir>/<slug>-<today>.md`. Create `bear_cases_dir` when it is
-   missing.
+   missing. When today's file is there already, for a verdict that has moved again since, leave
+   it and write `<slug>-<today>-<verdict>.md`.
 
    ```markdown
    # Bear case: <company name> (<slug>), <today>
@@ -265,7 +278,8 @@ files put a list's `- ` at the same column as its key).
          peers left out the company sits between 4% above and 31% below the median.">
    ```
 
-   Challenges are oldest first, at most one a day. The owner's signals show the note as it
+   Challenges are oldest first, at most one a day of each verdict: leave an earlier one of today,
+   of the verdict before, as it is. The owner's signals show the note as it
    stands, so write it for a reader who has not seen your review.
 
 3. **The checks of heading 4**, at the end of the `checks:` list, each as an open check:

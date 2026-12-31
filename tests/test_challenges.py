@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -8,15 +8,18 @@ import pytest
 import yaml
 
 from wl.mcp_server import SignalFilter, score_of, signals_of
-from wl.models import Challenge, ChallengeOutcome, ResearchNote
+from wl.models import Challenge, ChallengeOutcome, ResearchNote, ScoreStep
 from wl.sources.base import ProviderError
 from wl.sources.research import parse_note
+from wl.store import Store
 
 from .conftest import with_industry, with_notes
 from .test_scores import figures, with_peers
 
 if TYPE_CHECKING:
-    from wl.store import Row, Store
+    from wl.models import StepCause
+    from wl.settings import Settings
+    from wl.store import Row
 
 EXAMPLE = Path(__file__).parents[1] / "research.example" / "acme.yaml"
 BEFORE = date(2026, 12, 15)
@@ -34,13 +37,42 @@ def log_day(store: Store, as_of: date, score: float, verdict: str | None, **part
     store.query(
         "INSERT INTO score_log (as_of, slug, score, verdict, gate, coverage_pct, held, buy_from, "
         "sell_to, logged_at, ruleset) "
-        "VALUES (?, 'acme', ?, ?, NULL, 55, FALSE, 65, 35, now(), 'established')",
-        [as_of, score, verdict],
+        "VALUES (?, 'acme', ?, ?, NULL, 55, FALSE, 65, 35, ?, 'established')",
+        [as_of, score, verdict, logged_at(as_of)],
     )
     for part, value in parts.items():
         store.query(
             "INSERT INTO score_part_log VALUES (?, 'acme', ?, ?, ?, NULL, 4, now())",
             [as_of, part, value, WEIGHTS[part]],
+        )
+
+
+def logged_at(as_of: date) -> datetime:
+    """When a refresh logs a day's scores: at noon (UTC) on the day after its closes."""
+    noon = datetime(as_of.year, as_of.month, as_of.day, 12, tzinfo=UTC) + timedelta(days=1)
+    return noon.replace(tzinfo=None)  # as the store keeps times
+
+
+def step(cause: StepCause, before: float, after: float, **fields: object) -> ScoreStep:
+    """One step of the refresh that logged CROSSED, holding below 65 and buying from there."""
+    return ScoreStep.model_validate({
+        "run_at": logged_at(CROSSED) - timedelta(hours=1), "seq": 0, "slug": "acme",
+        "step": cause, "cause": cause, "score_before": before, "score_after": after,
+        "verdict_before": "buy" if before >= 65 else "hold",
+        "verdict_after": "buy" if after >= 65 else "hold",
+        "gate_before": None, "gate_after": None, "buy_from_before": 65.0, "buy_from_after": 65.0,
+        **fields,
+    })  # fmt: skip
+
+
+def with_steps(store: Store, *steps: ScoreStep, at: datetime | None = None) -> None:
+    """Log these steps in order, as the refresh that logged CROSSED did, or at another time."""
+    for seq, one_step in enumerate(steps):
+        run_at = one_step.run_at if at is None else at
+        store.log_steps([one_step.model_copy(update={"seq": seq, "run_at": run_at})])
+        store.query(
+            "UPDATE score_steps SET logged_at = ? WHERE run_at = ? AND seq = ?",
+            [run_at, run_at, seq],
         )
 
 
@@ -133,6 +165,121 @@ def test_a_day_without_a_verdict_is_no_crossing(loaded: Store) -> None:
     log_day(loaded, CROSSED, 69.0, "buy", thesis=1.0, peers=1.0)
 
     assert changes(loaded) == []
+
+
+# ---------------------------------------------------------------- why a verdict changed
+def cause(store: Store) -> tuple[object, ...]:
+    (row,) = changes(store)
+    return (row["cause"], row["largest_cause"], row["review_wanted"])
+
+
+@pytest.mark.parametrize(
+    ("steps", "expected"),
+    [
+        pytest.param([], (None, None, True), id="older than the step log"),
+        pytest.param([step("company", 62, 69)], ("company", "company", True), id="the company"),
+        pytest.param([step("price", 62, 69)], ("price", "price", True), id="its price"),
+        pytest.param([step("untraced", 62, 69)], ("untraced", "untraced", True), id="untraced"),
+        pytest.param([step("figures", 62, 69)], ("figures", "figures", False), id="past figures"),
+        pytest.param([step("peers", 62, 69)], ("peers", "peers", False), id="its peers"),
+        pytest.param([step("industry", 62, 69)], ("industry", "industry", False), id="industry"),
+        pytest.param([step("trade", 62, 69)], ("trade", "trade", False), id="a trade"),
+        pytest.param([step("rules", 62, 69)], ("rules", "rules", False), id="the rules"),
+        pytest.param(
+            [step("company", 62, 64.5), step("rules", 64.5, 69)], ("rules", "rules", False),
+            id="the company moved it less",
+        ),
+        pytest.param(
+            [step("company", 62, 64.9), step("peers", 64.9, 65.2), step("rules", 65.2, 69)],
+            ("peers", "rules", False), id="brought by one, most points from another",
+        ),
+        pytest.param(
+            [step("company", 62, 64.9), step("peers", 64.9, 66), step("rules", 66, 67.5)],
+            ("peers", "company", True), id="most points from the company",
+        ),
+        pytest.param(
+            [step("company", 62, 66), step("price", 66, 63), step("peers", 63, 69)],
+            ("peers", "peers", False), id="the last to bring it in counts",
+        ),
+    ],
+)  # fmt: skip
+def test_a_crossings_cause(
+    loaded: Store, steps: list[ScoreStep], expected: tuple[object, ...]
+) -> None:
+    crossed_to_buy(loaded)
+    with_steps(loaded, *steps)
+
+    assert cause(loaded) == expected
+
+
+def test_a_buy_line_that_came_down_is_the_cause_though_the_score_fell(loaded: Store) -> None:
+    log_day(loaded, BEFORE, 70.0, "hold", thesis=1.0)
+    log_day(loaded, CROSSED, 68.6, "buy", thesis=1.0)
+    loaded.query("UPDATE score_log SET buy_from = 75 WHERE as_of = ?", [BEFORE])
+    with_steps(
+        loaded,
+        step("price", 70, 70.1, verdict_before="hold", verdict_after="hold",
+             buy_from_before=75, buy_from_after=75),
+        step("figures", 70.1, 68.6, verdict_before="hold", buy_from_before=75),
+    )  # fmt: skip
+
+    (row,) = changes(loaded)
+
+    assert (row["cause"], row["largest_cause"], row["review_wanted"], row["causes"]) == (
+        "figures", None, False, "figures -1.5, price +0.1; buy line 75 to 65",
+    )  # fmt: skip
+
+
+def test_a_sell_line_that_moved_is_named_though_no_point_did(loaded: Store) -> None:
+    log_day(loaded, BEFORE, 40.0, "hold", thesis=-1.0)
+    log_day(loaded, CROSSED, 40.0, "sell", thesis=-1.0)
+    loaded.query("UPDATE score_log SET sell_to = 42 WHERE as_of = ?", [CROSSED])
+    with_steps(loaded, step("rules", 40, 40, verdict_after="sell"))
+
+    assert changes(loaded)[0]["causes"] == "no points; sell line 35 to 42"
+
+
+@pytest.mark.parametrize(
+    ("before_gate", "gate", "ending"),
+    [
+        pytest.param(None, "an open thesis", "; held back: an open thesis", id="a gate came"),
+        pytest.param("an open thesis", None, "; no longer held back: an open thesis", id="it went"),
+        pytest.param("an open thesis", "an open thesis", "", id="it stayed"),
+    ],
+)
+def test_the_causes_name_a_gate_that_changed(
+    loaded: Store, before_gate: str | None, gate: str | None, ending: str
+) -> None:
+    crossed_to_buy(loaded)
+    loaded.query("UPDATE score_log SET gate = ? WHERE as_of = ?", [before_gate, BEFORE])
+    loaded.query("UPDATE score_log SET gate = ? WHERE as_of = ?", [gate, CROSSED])
+    with_steps(loaded, step("rules", 62, 69))
+
+    assert changes(loaded)[0]["causes"] == f"rules +7.0{ending}"
+
+
+def test_the_steps_of_two_runs_on_one_day_add_up(loaded: Store) -> None:
+    crossed_to_buy(loaded)
+    with_steps(loaded, step("price", 62, 63), at=logged_at(CROSSED) - timedelta(hours=5))
+    with_steps(loaded, step("price", 63, 63.5), step("peers", 63.5, 69))
+
+    assert changes(loaded)[0]["causes"] == "peers +5.5, price +1.5"
+
+
+@pytest.mark.parametrize(
+    "at",
+    [
+        pytest.param(logged_at(BEFORE), id="in the log before"),
+        pytest.param(logged_at(CROSSED) + timedelta(minutes=1), id="after the crossing"),
+    ],
+)
+def test_a_step_outside_the_two_days_says_nothing_of_the_crossing(
+    loaded: Store, at: datetime
+) -> None:
+    crossed_to_buy(loaded)
+    with_steps(loaded, step("rules", 62, 69), at=at)
+
+    assert cause(loaded) == (None, None, True)
 
 
 # ---------------------------------------------------------------- fragility
@@ -265,6 +412,11 @@ def test_the_example_file_has_a_challenge() -> None:
             [a_challenge("2026-12-18"), a_challenge("2026-12-18")], "one a day", id="two-a-day"
         ),
         pytest.param(
+            [a_challenge("2026-12-18"), a_challenge("2026-12-17", verdict="hold")],
+            "oldest first",
+            id="order-of-two-verdicts",
+        ),
+        pytest.param(
             [a_challenge("2026-12-18"), a_challenge("2026-12-17")], "oldest first", id="order"
         ),
     ],
@@ -276,6 +428,43 @@ def test_a_bad_challenge_names_the_problem(
 
     with pytest.raises(ProviderError, match=error):
         parse_note("acme", path)
+
+
+def test_a_day_can_challenge_two_verdicts(loaded: Store, tmp_path: Path) -> None:
+    both = [a_challenge("2026-12-18", verdict="hold"), a_challenge("2026-12-18", verdict="buy")]
+
+    loaded.replace_research("acme", [parse_note("acme", write_note(tmp_path, challenges=both))])
+
+    rows = loaded.query("SELECT verdict FROM raw_challenges ORDER BY verdict")
+    assert [row["verdict"] for row in rows] == ["buy", "hold"]
+
+
+@pytest.fixture
+def made_before(loaded: Store, settings: Settings) -> Settings:
+    """Give a closed store the table as it was, keyed by company and day, with a row in it."""
+    with_challenges(loaded, challenged(CROSSED))
+    loaded.query("CREATE TABLE as_it_was AS SELECT * FROM raw_challenges")
+    loaded.query("ALTER TABLE as_it_was ADD PRIMARY KEY (slug, date)")
+    loaded.query("DROP TABLE raw_challenges")
+    loaded.query("ALTER TABLE as_it_was RENAME TO raw_challenges")
+    loaded.__exit__(None, None, None)
+    return settings
+
+
+def test_a_store_made_before_keeps_its_challenges(made_before: Settings) -> None:
+    with Store.open(made_before) as store:
+        rows = store.query("SELECT date, verdict FROM raw_challenges")
+
+    assert [tuple(row.values()) for row in rows] == [(CROSSED, "buy")]
+
+
+def test_a_store_made_before_takes_a_second_verdict_that_day(made_before: Settings) -> None:
+    with Store.open(made_before) as store:
+        with_challenges(
+            store, challenged(CROSSED), challenged(CROSSED).model_copy(update={"verdict": "hold"})
+        )
+
+        assert len(store.query("SELECT * FROM raw_challenges")) == 2
 
 
 def test_a_reload_replaces_the_challenges(loaded: Store) -> None:
@@ -328,6 +517,44 @@ def test_a_challenge_dated_on_or_after_the_crossing_clears_it(
     with_challenges(loaded, challenged(on))
 
     assert score_signals(loaded) == kinds
+
+
+def test_a_challenge_of_the_verdict_before_leaves_the_new_one_due(loaded: Store) -> None:
+    crossed_to_buy(loaded)
+    with_challenges(loaded, challenged(TODAY).model_copy(update={"verdict": "hold"}))
+
+    assert score_signals(loaded) == [("challenge_due", CROSSED, True)]
+
+
+def test_challenge_due_says_whose_change_it_was(loaded: Store) -> None:
+    crossed_to_buy(loaded)
+    with_steps(loaded, step("company", 62, 64.9), step("peers", 64.9, 66))
+
+    (row,) = loaded.query("SELECT title FROM signals WHERE kind = 'challenge_due'")
+
+    assert row["title"] == (
+        "Verdict moved from hold to buy on 16 Dec 2026 because of its peers, with most points "
+        "from the company (peers +6.8 points); no bear-case review since"
+    )
+
+
+def test_a_change_of_our_rules_is_an_event_and_asks_for_no_review(loaded: Store) -> None:
+    crossed_to_buy(loaded)
+    with_steps(loaded, step("rules", 62, 69))
+
+    assert score_signals(loaded) == [("verdict_moved", CROSSED, False)]
+
+
+def test_a_verdict_that_asks_for_no_review_says_why(loaded: Store) -> None:
+    crossed_to_buy(loaded)
+    with_steps(loaded, step("rules", 62, 69))
+
+    (row,) = loaded.query("SELECT title FROM signals WHERE kind = 'verdict_moved'")
+
+    assert row["title"] == (
+        "Verdict moved from hold to buy because of a change of the score's rules; no bear-case "
+        "review needed"
+    )
 
 
 def test_only_the_latest_crossing_waits_for_a_challenge(loaded: Store) -> None:
@@ -393,6 +620,24 @@ def test_both_signals_come_through_the_tool(loaded: Store) -> None:
 
 
 # ---------------------------------------------------------------- the score tool
+def test_the_score_tool_shows_what_changed_the_verdict(loaded: Store) -> None:
+    with_notes(loaded)
+    crossed_to_buy(loaded)
+    with_steps(loaded, step("price", 62, 69))
+
+    change = cast("Row", score_of(loaded, "acme")["verdict_change"])
+
+    assert (change["before_verdict"], change["verdict"], change["because"]) == (
+        "hold", "buy", "its price",
+    )  # fmt: skip
+
+
+def test_the_score_tool_shows_no_change_for_a_verdict_that_held(loaded: Store) -> None:
+    with_notes(loaded)
+
+    assert score_of(loaded, "acme")["verdict_change"] is None
+
+
 def test_the_score_tool_shows_how_fragile_the_score_is(loaded: Store, tmp_path: Path) -> None:
     with_notes(loaded, "strengthened")
     with_industry(loaded, tmp_path)

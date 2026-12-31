@@ -503,6 +503,31 @@ class ListChange(_Record):
     reason: str
 
 
+# whose change moved a score: see marts.verdict_changes for the words and which ones want a
+# bear-case review
+type StepCause = Literal[
+    "company", "price", "figures", "peers", "industry", "trade", "rules", "untraced"
+]
+
+
+class ScoreStep(_Record):
+    """What one step of a refresh did to one company's score."""
+
+    run_at: datetime
+    seq: int  # the step's place in its run
+    slug: str
+    step: str  # a job's name, `rebuild` or `between runs`
+    cause: StepCause
+    score_before: float
+    score_after: float
+    verdict_before: str | None
+    verdict_after: str | None
+    gate_before: str | None
+    gate_after: str | None
+    buy_from_before: float
+    buy_from_after: float
+
+
 type TradeSide = Literal["buy", "sell"]
 
 

@@ -86,6 +86,11 @@ in. Give agents absolute paths.
    [`bear-case.md`](briefs/bear-case.md). Let them finish before step 4: they add checks to the
    research files that the next agents extend. An `artefact` goes to the owner before the round
    continues. Then `wl refresh research` clears their `challenge_due` signals.
+
+   A verdict moved by our data, our rules or the company's peers asks for no bear case. Look
+   over the ones since the last round yourself, and fix one that looks wrong at its cause:
+   `SELECT slug, as_of, before_verdict, verdict, causes FROM verdict_changes WHERE NOT
+   review_wanted AND as_of > '<last round>'` with the `query` tool.
 4. **Write the data briefs**: `wl round data-briefs <date>`. Each starts from its company's own
    previous review.
 5. **Research**: agents with [`round.md`](briefs/round.md), for the `full` companies only. They

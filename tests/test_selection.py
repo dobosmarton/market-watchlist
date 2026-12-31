@@ -782,7 +782,7 @@ def test_wl_select_applies_only_when_enabled(  # noqa: PLR0913, PLR0917
         pass
 
     monkeypatch.setattr(cli, "Settings", lambda: ready)
-    monkeypatch.setattr(cli, "_build", no_build)
+    monkeypatch.setattr(cli, "rebuild", no_build)
     monkeypatch.setattr(selection, "plan_of", plan_of)
     result = CliRunner().invoke(cli.app, ["select", "--apply"])
     assert says in result.stdout

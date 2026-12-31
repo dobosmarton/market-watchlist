@@ -11,17 +11,40 @@ if TYPE_CHECKING:
     from wl.store import Row
 
 
+# each company's latest change of verdict; `because` is empty for one from before its cause
+# was logged
+_LATEST_CHANGES = """
+    SELECT slug, as_of, before_verdict, verdict, because FROM verdict_changes
+    QUALIFY row_number() OVER (PARTITION BY slug ORDER BY as_of DESC) = 1
+"""
+
+
 def scores(sources: Sources) -> list[Row]:
-    return [
-        {
-            "slug": r["slug"], "company": r["name"], "score": rounded(r, "score", 1),
-            "verdict": r["verdict"], "action": r["action"], "gate": r["gate"],
-            "coverage_pct": rounded(r, "coverage_pct", 0), "held": r["held"],
-            "reasons": r["reasons"], "ruleset": r["ruleset"],
-            "buy_from": rounded(r, "buy_from", 0), "sell_to": rounded(r, "sell_to", 0),
-        }
-        for r in sources.store.query("SELECT * FROM scores ORDER BY score DESC NULLS LAST, slug")
-    ]  # fmt: skip
+    """Give each company's score, and since when and why its verdict is what it is."""
+    changes = {(r["slug"], r["verdict"]): r for r in sources.store.query(_LATEST_CHANGES)}
+    rows = sources.store.query("SELECT * FROM scores ORDER BY score DESC NULLS LAST, slug")
+    return [{**_score(r), **_verdict_since(changes.get((r["slug"], r["verdict"])))} for r in rows]
+
+
+def _score(r: Row) -> Row:
+    return {
+        "slug": r["slug"], "company": r["name"], "score": rounded(r, "score", 1),
+        "verdict": r["verdict"], "action": r["action"], "gate": r["gate"],
+        "coverage_pct": rounded(r, "coverage_pct", 0), "held": r["held"],
+        "reasons": r["reasons"], "ruleset": r["ruleset"],
+        "buy_from": rounded(r, "buy_from", 0), "sell_to": rounded(r, "sell_to", 0),
+    }  # fmt: skip
+
+
+def _verdict_since(change: Row | None) -> Row:
+    """Say what brought the verdict in: nothing for one that never changed since the first log."""
+    if change is None:
+        return {"verdict_since": None, "verdict_before": None, "verdict_because": None}
+    return {
+        "verdict_since": change["as_of"],
+        "verdict_before": change["before_verdict"],
+        "verdict_because": change["because"],
+    }
 
 
 def score_parts(sources: Sources) -> list[Row]:

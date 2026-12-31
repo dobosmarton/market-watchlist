@@ -8,8 +8,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.test_scores import with_peers
 from wl.models import CalendarEvent
-from wl.rounds.dashboard import events, list_health, page_rows, track_record
+from wl.rounds.dashboard import events, list_health, page_rows, scores, track_record
 from wl.rounds.dashboard.build import DATASETS, build
 from wl.rounds.dashboard.events import EventNote, note_for
 from wl.rounds.dashboard.page import GLOSSARY_MARK, page_files
@@ -87,6 +88,50 @@ def test_the_log_keeps_the_rounds_with_a_review_and_their_grounds(sources: Sourc
     assert (row["evidence"], row["source_url"]) == ("Orders fell again.", "https://example.com/q3")
 
 
+# ---------------------------------------------------------------- the scores
+def _logged(store: Store, as_of: date, verdict: str) -> None:
+    store.query(
+        "INSERT INTO score_log SELECT ?, slug, score, ?, gate, coverage_pct, held, buy_from, "
+        "sell_to, ?::TIMESTAMP + INTERVAL 36 HOUR, ruleset FROM scores",
+        [as_of, verdict, as_of],
+    )
+
+
+def _verdict_line(sources: Sources) -> tuple[object, ...]:
+    [row] = scores.scores(sources)
+    return (row["verdict_since"], row["verdict_before"], row["verdict_because"])
+
+
+def test_a_verdict_that_never_changed_has_no_line(sources: Sources) -> None:
+    assert _verdict_line(sources) == (None, None, None)
+
+
+@pytest.mark.parametrize(
+    ("cause", "because"),
+    [
+        pytest.param("figures", "figures added or corrected for past periods", id="a cause"),
+        pytest.param(None, None, id="older than the step log"),
+    ],
+)
+def test_a_verdict_says_since_when_and_why(
+    sources: Sources, cause: str | None, because: str | None
+) -> None:
+    with_peers(sources.store, 15.0, 18.333, 22.0)  # without a valuation there is no verdict
+    [now] = scores.scores(sources)
+    before = "sell" if now["verdict"] != "sell" else "hold"
+    _logged(sources.store, date(2026, 11, 12), before)
+    _logged(sources.store, date(2026, 11, 13), str(now["verdict"]))
+    if cause is not None:
+        sources.store.query(
+            "INSERT INTO score_steps VALUES ('2026-11-14 11:00', 1, 'acme', 'financials', ?, "
+            "50, 50, ?, ?, NULL, NULL, 65, 65, '2026-11-14 11:00')",
+            [cause, before, now["verdict"]],
+        )
+
+    assert _verdict_line(sources) == (date(2026, 11, 13), before, because)
+
+
+# ---------------------------------------------------------------- the rest of the pages
 def test_the_metric_history_leaves_out_its_heading(sources: Sources) -> None:
     [row] = page_rows.metrics(sources)
     assert (row["period"], row["value"], row["source_title"]) == ("Q3 2026", "940", "Q3 report")

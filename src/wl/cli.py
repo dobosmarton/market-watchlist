@@ -14,8 +14,7 @@ from wl.config import load_watchlist
 from wl.export import write_exports
 from wl.http import make_client
 from wl.log import configure_logging
-from wl.marts import build_marts
-from wl.pipeline import Job, closing_line, run_late_prices, run_refresh
+from wl.pipeline import Job, closing_line, rebuild, run_late_prices, run_refresh
 from wl.rounds.cli import app as rounds
 from wl.settings import Settings
 from wl.sources.gleif import lei_for_isin
@@ -123,20 +122,14 @@ def status() -> None:
 @app.command()
 def build() -> None:
     """Create or update the SQL marts from wl/transform (refresh and export do this too)."""
-    _build(Settings())
-
-
-def _build(settings: Settings) -> None:
-    with Store.open(settings):  # the marts read the raw tables, so they must exist first
-        pass
-    build_marts(settings)
+    rebuild(Settings())
 
 
 @app.command()
 def export() -> None:
     """Write dashboard JSON files to the export directory."""
     settings = Settings()
-    _build(settings)
+    rebuild(settings)
     with Store.open(settings) as store:
         written = write_exports(store, settings.export_dir)
     for name, count in written.items():
@@ -147,7 +140,7 @@ def export() -> None:
 def gaps() -> None:
     """List missing concepts, years out of date and market caps far from the data source's."""
     settings = Settings()
-    _build(settings)
+    rebuild(settings)
     with Store.open(settings) as store:
         rows = store.gaps(datetime.now(UTC).date())
     for row in rows:
@@ -186,7 +179,7 @@ def select(
     """Say which companies would join or leave the watchlist, and why; --apply does it."""
     settings = Settings()
     _load_watchlist(settings)
-    _build(settings)
+    rebuild(settings)
     plan = selection.plan_of(settings)
     typer.echo("\n".join(plan.lines()))
     if not apply:

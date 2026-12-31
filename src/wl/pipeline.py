@@ -35,6 +35,7 @@ from wl.models import (
     StatementFigure,
     Trial,
 )
+from wl.score_steps import REBUILD, StepLog
 from wl.signal_sources import (
     UNCOVERED,
     WITH_FILINGS,
@@ -85,7 +86,7 @@ if TYPE_CHECKING:
     from datetime import date
 
     from wl.config import Company
-    from wl.models import Bench, FxRate, Ledger
+    from wl.models import Bench, FxRate, Ledger, StepCause
     from wl.settings import Settings
     from wl.sources.base import Provider
 
@@ -119,6 +120,29 @@ CORE_JOBS = (Job.FX, Job.PRICES, Job.FINANCIALS)
 WHOLE_LIST_JOBS = (
     Job.FX, Job.TRADES, Job.INDUSTRIES, Job.CANDIDATES, Job.PEERS, Job.BENCHMARKS, Job.SERIES,
 )  # fmt: skip
+# Whose change it is when a job moves a score (wl.score_steps, which tells figures of a newer
+# period and a company's own multiple apart). A job no score reads is untraced: if it ever moves
+# one, that wants a look.
+CAUSE_OF: dict[Job, StepCause] = {
+    Job.FX: "price",
+    Job.PRICES: "price",
+    Job.FINANCIALS: "figures",
+    Job.STATEMENTS: "figures",
+    Job.ESTIMATES: "untraced",
+    Job.SHORTS: "untraced",
+    Job.FILINGS: "untraced",
+    Job.INSIDERS: "untraced",
+    Job.CALENDAR: "untraced",
+    Job.RESEARCH: "company",
+    Job.TRADES: "trade",
+    Job.HISTORY: "price",
+    Job.INDUSTRIES: "industry",
+    Job.CANDIDATES: "untraced",
+    Job.PEERS: "peers",
+    Job.BENCHMARKS: "peers",
+    Job.TRIALS: "untraced",
+    Job.SERIES: "untraced",
+}
 DAYS_PER_YEAR = 365
 RECENT_RATE_DAYS = 10  # enough days back to hold an ECB rate for a currency seen today
 OWN_INTERIM = "own"  # a company whose own interim figures (10-Qs or typed) give its TTM
@@ -436,7 +460,7 @@ def run_refresh(
     """Run some jobs, or all of them, rebuild the marts, then log the scores they give.
 
     The marts are rebuilt once the store is closed; the scores' log is the track record's
-    history.
+    history. The scores are read after every job too, so the log says which one moved them.
 
     With ``slugs``, the per-company jobs cover those companies only; FX still covers every
     currency on the watchlist, and the trades file is always read whole.
@@ -448,14 +472,27 @@ def run_refresh(
         store.sync_watchlist(watchlist)
         built = build_jobs(store, client, settings)
         selected = built.items() if jobs is None else [(job, built[job]) for job in jobs]
-        reports = [
-            selected_job.run(watchlist if name in WHOLE_LIST_JOBS else chosen)
-            for name, selected_job in selected
-        ]
+        steps = StepLog.start(store)
+        reports: list[RunReport] = []
+        for name, selected_job in selected:
+            reports.append(selected_job.run(watchlist if name in WHOLE_LIST_JOBS else chosen))
+            steps.record(store, name, CAUSE_OF[name])
 
-    build_marts(settings)
+    rebuild(settings)
     log_scores(settings)
     return reports
+
+
+def rebuild(settings: Settings) -> None:
+    """Build the marts, and log the scores a changed model moved: every build goes through here.
+
+    The store is closed for the build itself, as SQLMesh opens the file on its own.
+    """
+    with Store.open(settings) as store:  # which also makes the raw tables the marts read
+        steps = StepLog.start(store)
+    build_marts(settings)
+    with Store.open(settings) as store:
+        steps.record(store, REBUILD, "rules")
 
 
 def last_weekday_before(day: date) -> date:

@@ -384,6 +384,22 @@
     metric: VARCHAR
     scale_version: INTEGER
     logged_at: TIMESTAMP
+- name: main.score_steps
+  columns:
+    run_at: TIMESTAMP
+    seq: INTEGER
+    slug: VARCHAR
+    step: VARCHAR
+    cause: VARCHAR
+    score_before: DOUBLE
+    score_after: DOUBLE
+    verdict_before: VARCHAR
+    verdict_after: VARCHAR
+    gate_before: VARCHAR
+    gate_after: VARCHAR
+    buy_from_before: DOUBLE
+    buy_from_after: DOUBLE
+    logged_at: TIMESTAMP
 - name: main.raw_trials
   columns:
     slug: VARCHAR
