@@ -30,10 +30,11 @@ if TYPE_CHECKING:
 
 FY = date(2025, 12, 31)
 QUARTERS = (date(2025, 12, 31), date(2026, 3, 31), date(2026, 6, 30), date(2026, 9, 30))
+REVENUE = "Operating Revenue"
 AS_REPORTED = "Total Operating Income As Reported"
 DEPRECIATION = "Reconciled Depreciation"
 CONCEPT_OF = MappingProxyType({
-    "Total Revenue": "revenue", AS_REPORTED: "op_income", "Operating Income": "op_income",
+    REVENUE: "revenue", AS_REPORTED: "op_income", "Operating Income": "op_income",
     "Net Income": "net_income", DEPRECIATION: "dna",
 })  # fmt: skip
 
@@ -48,7 +49,7 @@ class _Ticker:
 
     quarters: ClassVar[tuple[str, ...]] = ("2026-09-30", "2026-06-30")
     quarter_lines: ClassVar[Mapping[str, tuple[float, ...]]] = MappingProxyType({
-        "Total Revenue": (1.2e9, 1.1e9),
+        REVENUE: (1.2e9, 1.1e9),
         "Operating Income": (1.3e8, math.nan),  # Yahoo does not know the second one
         "Gross Profit": (5e8, 5e8),  # a line we do not read
     })  # fmt: skip
@@ -63,7 +64,7 @@ class _Ticker:
 
     @property
     def income_stmt(self) -> pd.DataFrame:
-        return _frame({"Total Revenue": (4e9,), "Net Income": (2e8,)}, ("2025-12-31",))
+        return _frame({REVENUE: (4e9,), "Net Income": (2e8,)}, ("2025-12-31",))
 
 
 class _Twice(_Ticker):
@@ -79,6 +80,20 @@ class _NoYears(_Ticker):
     @property
     def income_stmt(self) -> pd.DataFrame:
         return pd.DataFrame()
+
+
+class _NoRevenue(_Ticker):
+    """A company whose quarters lost their revenue line, as when Yahoo renames one."""
+
+    quarter_lines: ClassVar[Mapping[str, tuple[float, ...]]] = MappingProxyType({
+        "Total Revenue": (1.2e9, 1.1e9), "Operating Income": (1.3e8, 1.2e8),
+    })  # fmt: skip
+
+
+class _NoRevenueInYears(_Ticker):
+    @property
+    def income_stmt(self) -> pd.DataFrame:
+        return _frame({"Net Income": (2e8,)}, ("2025-12-31",))
 
 
 class _NoCurrency(_Ticker):
@@ -105,10 +120,10 @@ def test_quarterly_and_annual_rows_become_figures_in_our_concepts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     assert _fetch_with(monkeypatch, _Ticker) == [
-        ("revenue", "Total Revenue", 3, date(2026, 9, 30), 1.2e9),
-        ("revenue", "Total Revenue", 3, date(2026, 6, 30), 1.1e9),
+        ("revenue", REVENUE, 3, date(2026, 9, 30), 1.2e9),
+        ("revenue", REVENUE, 3, date(2026, 6, 30), 1.1e9),
         ("op_income", "Operating Income", 3, date(2026, 9, 30), 1.3e8),
-        ("revenue", "Total Revenue", 12, FY, 4e9),
+        ("revenue", REVENUE, 12, FY, 4e9),
         ("net_income", "Net Income", 12, FY, 2e8),
     ]
 
@@ -116,7 +131,7 @@ def test_quarterly_and_annual_rows_become_figures_in_our_concepts(
 def test_a_period_given_twice_is_kept_once(monkeypatch: pytest.MonkeyPatch) -> None:
     quarters = [row[:4] for row in _fetch_with(monkeypatch, _Twice) if row[2] == 3]
     assert quarters == [
-        ("revenue", "Total Revenue", 3, date(2026, 9, 30)),
+        ("revenue", REVENUE, 3, date(2026, 9, 30)),
         ("op_income", "Operating Income", 3, date(2026, 9, 30)),
     ]
 
@@ -133,6 +148,14 @@ def test_an_incomplete_answer_is_a_failure_not_an_empty_history(
     monkeypatch: pytest.MonkeyPatch, ticker: type[_Ticker]
 ) -> None:
     with pytest.raises(ProviderError, match="no full statements for EURO-CO"):
+        _fetch_with(monkeypatch, ticker)
+
+
+@pytest.mark.parametrize("ticker", [_NoRevenue, _NoRevenueInYears], ids=["quarters", "years"])
+def test_statements_without_revenue_are_a_failure(
+    monkeypatch: pytest.MonkeyPatch, ticker: type[_Ticker]
+) -> None:
+    with pytest.raises(ProviderError, match="EURO-CO have no revenue"):
         _fetch_with(monkeypatch, ticker)
 
 
@@ -185,13 +208,13 @@ def figure(given: InYahoo, tag: str, months: int, end: date, value: float) -> St
 def statements(given: InYahoo = EURO_CO) -> list[StatementFigure]:
     """Build the figures Yahoo gives for ``given``, as the source stores them."""
     quarterly = {
-        "Total Revenue": given.revenue,
+        REVENUE: given.revenue,
         AS_REPORTED: given.as_reported,
         "Operating Income": (7.5e7,) * 4,
         "Net Income": (5e7,) * 4,
     }
     yearly = {
-        "Total Revenue": given.revenue_fy,
+        REVENUE: given.revenue_fy,
         AS_REPORTED: 4e8,
         "Operating Income": 3e8,
         "Net Income": given.net_income_fy,
@@ -228,7 +251,7 @@ def statements_report(store: Store, settings: Settings) -> RunReport:
 
 
 def test_statement_figures_replace_a_companys_rows_whole(listed: Store) -> None:
-    listed.replace_statement_figures("euro-co", [figure(EURO_CO, "Total Revenue", 3, FY, 1e9)])
+    listed.replace_statement_figures("euro-co", [figure(EURO_CO, REVENUE, 3, FY, 1e9)])
     listed.replace_statement_figures("euro-co", [figure(EURO_CO, "Net Income", 3, FY, 2e8)])
     assert listed.query("SELECT tag FROM raw_statement_figures") == [{"tag": "Net Income"}]
 
@@ -356,14 +379,14 @@ def test_quarters_that_do_not_make_a_trailing_year_are_not_used(
     listed: Store, given: InYahoo, problem: str
 ) -> None:
     store = with_euro_co(listed, given)
-    assert (problems(store)["Total Revenue"], trailing(store)["basis"]) == (problem, "annual")
+    assert (problems(store)[REVENUE], trailing(store)["basis"]) == (problem, "annual")
 
 
 def test_quarters_more_than_a_year_past_the_fiscal_year_are_not_used(listed: Store) -> None:
     year_before = date(2024, 12, 31)
     listed.replace_facts("euro-co", esef_year(end=year_before))
     listed.replace_statement_figures("euro-co", statements(replace(EURO_CO, fy_end=year_before)))
-    assert problems(listed)["Total Revenue"] == (
+    assert problems(listed)[REVENUE] == (
         "the filed fiscal year is over a year older than the quarters"
     )
 
@@ -417,6 +440,16 @@ def test_a_sources_trailing_figures_never_reach_the_decision_score(
     assert (source, before, one(loaded, reported)) == (
         "yahoo", (pytest.approx(5.5e9 / 3e8),), before,
     )  # fmt: skip
+
+
+def test_a_sources_trailing_ebitda_never_reaches_the_strength_part(listed: Store) -> None:
+    listed.replace_facts("euro-co", [*esef_year(), filed_dna(2e8)])
+    listed.replace_statement_figures("euro-co", [*statements(), *yahoo_dna(2e8)])
+    assert one(listed, """
+        SELECT t.ebitda AS trailing, s.ebitda AS scored
+        FROM fin_ttm AS t JOIN strength AS s USING (slug)
+        WHERE slug = 'euro-co'
+    """) == (6.8e8, 6e8)  # fmt: skip
 
 
 def test_a_sources_trailing_operating_income_never_decides_who_burns_cash(

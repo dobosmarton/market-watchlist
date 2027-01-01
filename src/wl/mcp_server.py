@@ -116,8 +116,8 @@ TABLES = {
     "below net income in each of them) and fcf_after_sbc_margin_pct (free cash flow less "
     "share-based pay over revenue, null unless each year filed it)",
     "strength": "one row per company: net_debt, ebitda and net_debt_ebitda (valuation's, "
-    "reporting currency), interest_cover (the latest fiscal year's operating profit over "
-    "interest) and share_growth_3y_pct (dilution's growth_3y_pct)",
+    "but never on Yahoo's quarters; reporting currency), interest_cover (the latest fiscal "
+    "year's operating profit over interest) and share_growth_3y_pct (dilution's growth_3y_pct)",
     "progress": "one row per company with two consecutive fiscal years: the latest "
     "(fiscal_year) against the one before (prior_year): revenue_growth_pct, gross_margin_pct "
     "and gross_margin_change_pts, incremental_margin (the change in operating profit per unit "

@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 SOURCE = "yahoo"
 
 type Line = Literal[
-    "Total Revenue",
+    "Operating Revenue",
     "Total Operating Income As Reported",
     "Operating Income",
     "Net Income",
@@ -35,9 +35,10 @@ type Line = Literal[
 type Months = Literal[3, 12]
 
 # Yahoo's lines and the concept each gives; operating income and depreciation have two
-# candidates each, and marts.interim_ttm keeps the one that agrees with the report
+# candidates each, and marts.interim_ttm keeps the one that agrees with the report. Yahoo
+# serves no "Total Revenue" since December 2026
 _CONCEPT_OF: Mapping[Line, StatementConcept] = {
-    "Total Revenue": "revenue",
+    "Operating Revenue": "revenue",
     "Total Operating Income As Reported": "op_income",
     "Operating Income": "op_income",
     "Net Income": "net_income",
@@ -81,6 +82,9 @@ class YahooStatementsProvider:
         if not found.quarters or not found.years or found.ccy is None:
             msg = f"Yahoo gives no full statements for {symbol} (a failed request: try again)"
             raise ProviderError(msg)  # writing a part would replace the rows stored before
+        if not (_gives_revenue(found.quarters) and _gives_revenue(found.years)):
+            msg = f"Yahoo's statements for {symbol} have no revenue (has it renamed the line?)"
+            raise ProviderError(msg)  # no other line is trusted without it
         return parse_statements(company.slug, found.ccy, found.quarters, found.years)
 
 
@@ -89,6 +93,10 @@ def parse_statements(
 ) -> list[StatementFigure]:
     """Turn the amounts into figures in our concepts, the quarters first."""
     return [*_figures(slug, ccy, 3, quarters), *_figures(slug, ccy, 12, years)]
+
+
+def _gives_revenue(amounts: Iterable[Amount]) -> bool:
+    return any(_CONCEPT_OF[amount.line] == "revenue" for amount in amounts)
 
 
 def _figures(
