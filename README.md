@@ -727,8 +727,6 @@ the full path to `uv` (`which uv` prints it):
 }
 ```
 
-Use the absolute path to `uv` (`which uv`) if Desktop cannot find it.
-
 ## Quick start
 
 ```sh
