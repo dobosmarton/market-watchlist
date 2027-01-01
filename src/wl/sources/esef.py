@@ -5,10 +5,16 @@ dimensions beyond concept/entity/period/unit, i.e. the consolidated face-stateme
 Some companies also file interim reports there; only reports whose period ends in the
 company's fiscal-year-end month are read, so an interim report's comparatives never stand
 in for the annual report's figures.
+
+A filed report never changes: a corrected one gets an id or a date of its own. So a report
+whose facts are stored is not downloaded again: the site often drops connections, and every
+download is one more that can fail.
+A change to what ``parse_oim`` keeps therefore reaches only the reports downloaded after it.
 """
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING
@@ -21,20 +27,34 @@ from wl.models import Fact
 from wl.sources.base import MissingIdentifierError, ProviderError
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Mapping, Sequence
+
     import httpx
 
     from wl.config import Company
 
 BASE = "https://filings.xbrl.org"
 SOURCE = "esef"
+type ReportKey = tuple[str | None, date | None]  # a report's id and the day it was added
 _CORE_DIMENSIONS = frozenset({"concept", "entity", "period", "unit", "language"})
 
 
 class EsefProvider:
+    """A company's newest annual reports.
+
+    ``stored_facts`` gives the facts a company already has from this source.
+    """
+
     name = SOURCE
 
-    def __init__(self, client: httpx.Client, max_filings: int = 5) -> None:
+    def __init__(
+        self,
+        client: httpx.Client,
+        stored_facts: Callable[[str], Sequence[Fact]],
+        max_filings: int = 5,
+    ) -> None:
         self._client = client
+        self._stored_facts = stored_facts
         self._max_filings = max_filings
 
     def fetch(self, company: Company) -> list[Fact]:
@@ -42,11 +62,22 @@ class EsefProvider:
             msg = "no lei in watchlist.yaml (run `wl resolve-ids`)"
             raise MissingIdentifierError(msg)
         annual = _annual_reports(list_filings(self._client, company.lei), company)
+        stored = _by_report(self._stored_facts(company.slug))
         facts: list[Fact] = []
         for filing in annual[: self._max_filings]:
-            raw = get_bytes(self._client, filing.report_url)
-            facts.extend(parse_oim(company, raw, filing))
+            facts += stored.get(filing.key) or self._download(company, filing)
         return facts
+
+    def _download(self, company: Company, filing: Filing) -> list[Fact]:
+        return parse_oim(company, get_bytes(self._client, filing.report_url), filing)
+
+
+def _by_report(facts: Iterable[Fact]) -> Mapping[ReportKey, Sequence[Fact]]:
+    """Group facts by the report they are from."""
+    reports: defaultdict[ReportKey, list[Fact]] = defaultdict(list)
+    for fact in facts:
+        reports[fact.accession, fact.filed].append(fact)
+    return reports
 
 
 def _annual_reports(filings: list[Filing], company: Company) -> list[Filing]:
@@ -74,6 +105,14 @@ class Filing:
     period_end: date
     added: datetime | None
     report_url: str
+
+    @property
+    def filed(self) -> date | None:
+        return self.added.date() if self.added else None
+
+    @property
+    def key(self) -> ReportKey:
+        return self.fxo_id, self.filed
 
 
 class _FilingAttributes(BaseModel):
@@ -169,7 +208,7 @@ def _to_fact(company: Company, oim: _OimFact, filing: Filing) -> Fact | None:
         fiscal_year=filing.period_end.year,
         fiscal_period="FY",
         form="ESEF",
-        filed=filing.added.date() if filing.added else None,
+        filed=filing.filed,
         accession=filing.fxo_id,
         source=SOURCE,
         source_url=filing.report_url,

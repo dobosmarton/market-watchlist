@@ -21,7 +21,7 @@ from wl.sources.base import MissingIdentifierError, ProviderError
 from wl.sources.manual import ManualProvider, WithManualYears
 from wl.sources.prices import EuronextProvider, TwelveDataProvider, YahooProvider
 
-from .conftest import fixture_bytes, make_company, us_fact
+from .conftest import fixture_bytes, make_company, mock_esef_site, us_fact
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -100,6 +100,10 @@ def test_oim_midnight_instant_is_previous_day(day: date) -> None:
     assert (day - end).days == 1
 
 
+def _nothing_stored(_slug: str) -> list[Fact]:
+    return []
+
+
 @respx.mock
 def test_esef_fetch(client: httpx.Client, watchlist: Watchlist) -> None:
     listing = respx.get(f"{esef.BASE}/api/filings").mock(
@@ -108,7 +112,7 @@ def test_esef_fetch(client: httpx.Client, watchlist: Watchlist) -> None:
     report = respx.get(url__regex=r".*/ESEF/NL/1/report\.json").mock(
         return_value=httpx.Response(200, content=fixture_bytes("oim_report.json"))
     )
-    facts = esef.EsefProvider(client).fetch(watchlist.get("euro-co"))
+    facts = esef.EsefProvider(client, _nothing_stored).fetch(watchlist.get("euro-co"))
 
     params = listing.calls.last.request.url.params
     assert params["filter[entity.identifier]"] == "EXAMPLE0LEI000000001"
@@ -138,7 +142,9 @@ def test_esef_reads_only_the_annual_reports(client: httpx.Client, watchlist: Wat
     annual = respx.get(url__regex=r".*/2024-12-31/ESEF/NL/1/report\.json").mock(
         return_value=httpx.Response(200, content=fixture_bytes("oim_report.json"))
     )
-    facts = esef.EsefProvider(client, max_filings=1).fetch(watchlist.get("euro-co"))
+    facts = esef.EsefProvider(client, _nothing_stored, max_filings=1).fetch(
+        watchlist.get("euro-co")
+    )
     assert (annual.called, interim.called, {f.period_end for f in facts}) == (
         True, False, {date(2024, 12, 31)},
     )  # fmt: skip
@@ -153,12 +159,67 @@ def test_esef_without_an_annual_report_in_the_year_end_month_fails(
     )
     june_year = watchlist.get("euro-co").model_copy(update={"fiscal_year_end_month": 6})
     with pytest.raises(ProviderError, match="fiscal_year_end_month 6"):
-        esef.EsefProvider(client).fetch(june_year)
+        esef.EsefProvider(client, _nothing_stored).fetch(june_year)
+
+
+EURO_CO_2024 = "EXAMPLE0LEI000000001-2024-12-31-ESEF-NL-1"  # the newer 2024 filing of the fixture
+
+
+def _stored_fact(accession: str = EURO_CO_2024, filed: date = date(2025, 4, 1)) -> Fact:
+    """Build one fact of a stored report; its value is not the one the site's report gives."""
+    revenue = us_fact("Revenue", 1.0, start=date(2024, 1, 1), end=date(2024, 12, 31), unit="EUR")
+    return revenue.model_copy(
+        update={"slug": "euro-co", "source": "esef", "accession": accession, "filed": filed}
+    )
+
+
+@respx.mock
+def test_esef_does_not_download_a_stored_report_again(
+    client: httpx.Client, watchlist: Watchlist
+) -> None:
+    report = mock_esef_site()
+    stored = [_stored_fact()]
+    facts = esef.EsefProvider(client, lambda _slug: stored).fetch(watchlist.get("euro-co"))
+    assert (report.called, facts) == (False, stored)
+
+
+@respx.mock
+def test_esef_downloads_only_the_reports_that_are_missing(
+    client: httpx.Client, watchlist: Watchlist
+) -> None:
+    both_years = fixture_bytes("xbrl_filings.json").replace(
+        b'"json_url": null', b'"json_url": "/EXAMPLE0LEI000000001/2023-12-31/ESEF/NL/0/report.json"'
+    )
+    respx.get(f"{esef.BASE}/api/filings").mock(return_value=httpx.Response(200, content=both_years))
+    stored = respx.get(url__regex=r".*/2024-12-31/ESEF/NL/1/report\.json")
+    missing = respx.get(url__regex=r".*/2023-12-31/ESEF/NL/0/report\.json").mock(
+        return_value=httpx.Response(200, content=fixture_bytes("oim_report.json"))
+    )
+    esef.EsefProvider(client, lambda _slug: [_stored_fact()]).fetch(watchlist.get("euro-co"))
+    assert (stored.called, missing.called) == (False, True)
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        _stored_fact(accession="EXAMPLE0LEI000000001-2024-12-31-ESEF-NL-0"),
+        _stored_fact(accession="EXAMPLE0LEI000000001-2023-12-31-ESEF-NL-0"),
+        _stored_fact(filed=date(2025, 3, 1)),
+    ],
+    ids=["an earlier version of the report", "another year's report", "added again since"],
+)
+@respx.mock
+def test_esef_downloads_a_report_that_is_not_stored(
+    client: httpx.Client, watchlist: Watchlist, stored: Fact
+) -> None:
+    mock_esef_site()
+    facts = esef.EsefProvider(client, lambda _slug: [stored]).fetch(watchlist.get("euro-co"))
+    assert {f.value for f in facts if f.tag == "Revenue"} == {3_300_000_000}
 
 
 def test_esef_without_lei_is_a_missing_identifier(client: httpx.Client) -> None:
     with pytest.raises(MissingIdentifierError, match="lei"):
-        esef.EsefProvider(client).fetch(make_company(financials="esef"))
+        esef.EsefProvider(client, _nothing_stored).fetch(make_company(financials="esef"))
 
 
 # ---------------------------------------------------------------- manual

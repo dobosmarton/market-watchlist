@@ -7,12 +7,14 @@ from typing import TYPE_CHECKING
 
 import httpx
 import pytest
+import respx
 
 from wl import pipeline
 from wl.config import Watchlist
 from wl.export import write_exports
 from wl.models import Fact, FxRate, ListingFigures, PriceBar
 from wl.pipeline import CompanyJob, FxJob, Job, RunReport, build_jobs
+from wl.sources import esef
 from wl.sources.base import MissingIdentifierError, ProviderError
 from wl.store import Store
 
@@ -24,6 +26,7 @@ from .conftest import (
     half_year,
     make_company,
     manual_fact,
+    mock_esef_site,
     one,
     quarterly_fact,
     us_fact,
@@ -871,6 +874,21 @@ def test_financials_skip_companies_without_a_file_or_identifier(
         "s": "no cik in watchlist.yaml",
         "e": "no lei in watchlist.yaml (run `wl resolve-ids`)",
     }
+
+
+@respx.mock
+def test_a_second_refresh_keeps_an_esef_report_without_downloading_it(
+    store: Store, settings: Settings, watchlist: Watchlist
+) -> None:
+    report = mock_esef_site()
+    euro_co = Watchlist(companies=(watchlist.get("euro-co"),))
+    store.sync_companies(euro_co.companies)
+    with httpx.Client() as client:
+        financials = build_jobs(store, client, settings)[Job.FINANCIALS]
+        financials.run(euro_co)
+        first = store.facts("euro-co", esef.SOURCE)
+        financials.run(euro_co)
+    assert (report.call_count, store.facts("euro-co", esef.SOURCE)) == (1, first)
 
 
 def _no_rebuild(_settings: Settings) -> None:

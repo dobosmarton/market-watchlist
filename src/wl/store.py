@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Self, cast
 import duckdb
 
 from wl.concepts import concept_rows
-from wl.models import RESEARCH
+from wl.models import RESEARCH, Fact
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterable, Sequence
@@ -27,7 +27,6 @@ if TYPE_CHECKING:
         Bench,
         CalendarEvent,
         Consensus,
-        Fact,
         Filing,
         FxRate,
         IndustryBenchmark,
@@ -753,6 +752,15 @@ class Store:
             [slug],
         )
         return bool(rows)
+
+    def facts(self, slug: str, source: str) -> list[Fact]:
+        """List a company's stored facts from one source, in the order they were written."""
+        rows = self.query(
+            "SELECT * EXCLUDE (fetched_at) FROM raw_facts WHERE slug = ? AND source = ? "
+            "ORDER BY rowid",
+            [slug, source],
+        )
+        return [Fact.model_validate(row) for row in rows]
 
     def insider_filing_ids(self, slug: str, source: str) -> set[str]:
         """List the filings a company's stored insider trades came from, not to fetch them again."""

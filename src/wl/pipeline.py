@@ -50,6 +50,7 @@ from wl.sources import (
     clinicaltrials,
     damodaran,
     edgar,
+    esef,
     fx,
     industries,
     nasdaq_nordic,
@@ -549,7 +550,9 @@ def build_jobs(store: Store, client: httpx.Client, settings: Settings) -> dict[J
         source_of=lambda company: company.sources.financials,
         providers={
             "sec": WithManualYears(SecProvider(client), manual),
-            "esef": WithManualYears(EsefProvider(client), manual),
+            "esef": WithManualYears(
+                EsefProvider(client, lambda slug: store.facts(slug, esef.SOURCE)), manual
+            ),
             "manual": manual,
         },
         write=lambda company, facts: store.replace_facts(company.slug, facts),

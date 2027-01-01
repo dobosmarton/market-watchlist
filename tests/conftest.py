@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 import pytest
+import respx
 import structlog
 import yaml
 from pydantic import SecretStr
@@ -16,6 +17,7 @@ from wl.config import Company, Listing, Sources, Watchlist
 from wl.marts import build_marts
 from wl.models import Fact, FxRate, PriceBar
 from wl.settings import Settings
+from wl.sources import esef
 from wl.sources.industries import parse_industry
 from wl.sources.research import parse_note
 from wl.store import Store
@@ -40,6 +42,16 @@ type Fields = dict[str, object]
 
 def fixture_bytes(name: str) -> bytes:
     return (FIXTURES / name).read_bytes()
+
+
+def mock_esef_site() -> respx.Route:
+    """Serve Euro Co's list of reports and its 2024 report; return the report's route."""
+    respx.get(f"{esef.BASE}/api/filings").mock(
+        return_value=httpx.Response(200, content=fixture_bytes("xbrl_filings.json"))
+    )
+    return respx.get(url__regex=r".*/ESEF/NL/1/report\.json").mock(
+        return_value=httpx.Response(200, content=fixture_bytes("oim_report.json"))
+    )
 
 
 def one(store: Store, sql: str) -> tuple[Any, ...]:
