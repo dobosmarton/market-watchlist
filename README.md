@@ -920,6 +920,9 @@ ui/                     chart views for Claude Desktop: React, TypeScript, Vega-
 
 ## Development
 
+Set up with `just sync`, or without `just` run `uv sync --locked --all-extras`: a plain
+`uv sync` leaves out the `yahoo` and `benchmarks` extras, and the tests that need them fail.
+
 `just check` runs what CI runs: Ruff format and lint (all rules), basedpyright in strict mode,
 Astral ty (informational while in beta), and pytest with coverage ≥ 85%; then, in `ui/`,
 Biome (format and lint), `tsc` in strict mode, Vitest, and the Vite build. CI also builds the
