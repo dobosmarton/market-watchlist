@@ -96,6 +96,8 @@ testpaths = ["tests"]
 # -n auto: one worker per core, each building the marts once; -n 0 runs in one process
 addopts = "-n auto --cov=src/wl --cov-report=term-missing:skip-covered --cov-fail-under=85"
 filterwarnings = ["error"]
+# Keep only what failed tests wrote: a full run makes about 6 GB of databases
+tmp_path_retention_policy = "failed"
 
 [tool.coverage.run]
 branch = true
