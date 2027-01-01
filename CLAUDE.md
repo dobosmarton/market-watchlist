@@ -142,7 +142,8 @@
 - `watchlist.yaml` is written only by `wl.watchlist_file`, which edits entry blocks as text and
   checks the result against the intended list; tests point `watchlist_path` at a tmp file.
 - A company's data source is chosen in `watchlist.yaml`, never by branching on slugs in code.
-  `financials/<slug>.yaml` also adds typed years to an `sec`/`esef` company (`WithManualYears`).
+  `financials/<slug>.yaml` also adds typed years to an `sec`/`esef` company (`WithManualYears`);
+  they are stored even when that source fails (`write_without_source`).
 - A company's strategy (established, emerging, pre_revenue) is `marts.strategies`' screen of its
   own figures, unless the owner set `strategy:` in its watchlist entry; never chosen by slug.
   The screen's thresholds live in its `limits` CTE. `marts.profile` is that plus the cash burn;

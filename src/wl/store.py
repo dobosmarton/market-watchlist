@@ -426,6 +426,12 @@ class Store:
             self._con.execute("DELETE FROM raw_facts WHERE slug = ?", [slug])
             return self._write("INSERT INTO raw_facts", facts)
 
+    def replace_facts_from(self, source: str, slug: str, facts: Sequence[Fact]) -> int:
+        """Replace a company's facts from one source; those from its other sources stay."""
+        with self._transaction():
+            self._con.execute("DELETE FROM raw_facts WHERE slug = ? AND source = ?", [slug, source])
+            return self._write("INSERT INTO raw_facts", facts)
+
     def replace_statement_figures(self, slug: str, figures: Sequence[StatementFigure]) -> int:
         """Replace a company's statement figures (the source returns them whole)."""
         with self._transaction():

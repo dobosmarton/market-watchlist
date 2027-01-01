@@ -151,8 +151,10 @@ class ManualProvider:
     def __init__(self, directory: Path) -> None:
         self._directory = directory
 
-    def has_file(self, company: Company) -> bool:
-        return self._path(company).exists()
+    def typed(self, company: Company) -> list[Fact]:
+        """Read the company's typed facts; a company without a file has none."""
+        path = self._path(company)
+        return parse_report(company, path) if path.exists() else []
 
     def fetch(self, company: Company) -> list[Fact]:
         path = self._path(company)
@@ -167,16 +169,17 @@ class ManualProvider:
 
 @dataclass(frozen=True)
 class WithManualYears:
-    """A filing source plus the company's typed years, when it has a file."""
+    """A filing source plus the company's typed years, when it has a file.
+
+    The file is read first, so a mistake in it is reported even while the source is down.
+    """
 
     filed: Provider[Fact]
     manual: ManualProvider
 
     def fetch(self, company: Company) -> list[Fact]:
-        facts = self.filed.fetch(company)
-        if not self.manual.has_file(company):
-            return facts
-        return [*facts, *self.manual.fetch(company)]
+        typed = self.manual.typed(company)
+        return [*self.filed.fetch(company), *typed]
 
 
 def parse_report(company: Company, path: Path) -> list[Fact]:

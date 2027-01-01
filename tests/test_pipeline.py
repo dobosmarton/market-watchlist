@@ -14,7 +14,7 @@ from wl.config import Watchlist
 from wl.export import write_exports
 from wl.models import Fact, FxRate, ListingFigures, PriceBar
 from wl.pipeline import CompanyJob, FxJob, Job, RunReport, build_jobs
-from wl.sources import esef
+from wl.sources import esef, manual
 from wl.sources.base import MissingIdentifierError, ProviderError
 from wl.store import Store
 
@@ -889,6 +889,70 @@ def test_a_second_refresh_keeps_an_esef_report_without_downloading_it(
         first = store.facts("euro-co", esef.SOURCE)
         financials.run(euro_co)
     assert (report.call_count, store.facts("euro-co", esef.SOURCE)) == (1, first)
+
+
+EURO_CO_TYPED_2025 = """
+currency: EUR
+money_unit: millions
+shares_unit: millions
+years:
+  - period_end: 2025-12-31
+    source_url: https://example.com/euro-co-2025.pdf
+    revenue: 3500
+    net_income: 300
+"""
+
+
+def _refresh_euro_co_with_its_site_down(
+    store: Store, settings: Settings, typed: str = EURO_CO_TYPED_2025
+) -> RunReport:
+    """Run the financials job for a company with a typed file while its source refuses us."""
+    settings.manual_dir.mkdir(parents=True, exist_ok=True)
+    (settings.manual_dir / "euro-co.yaml").write_text(typed)
+    euro_co = make_company(
+        "euro-co", reporting_ccy="EUR", financials="esef", lei="EXAMPLE0LEI000000001"
+    )
+    store.sync_companies([euro_co])
+    with respx.mock, httpx.Client() as client:
+        respx.get(f"{esef.BASE}/api/filings").mock(return_value=httpx.Response(403))
+        financials = build_jobs(store, client, settings)[Job.FINANCIALS]
+        return financials.run(Watchlist(companies=(euro_co,)))
+
+
+def test_typed_figures_are_stored_while_the_filing_source_is_down(
+    store: Store, settings: Settings
+) -> None:
+    _refresh_euro_co_with_its_site_down(store, settings)
+    typed = {fact.tag: fact.value for fact in store.facts("euro-co", manual.SOURCE)}
+    assert typed == {"revenue": 3.5e9, "net_income": 3e8}
+
+
+def test_a_company_whose_filing_source_is_down_counts_as_failed(
+    store: Store, settings: Settings
+) -> None:
+    report = _refresh_euro_co_with_its_site_down(store, settings)
+    assert (report.ok, list(report.failed)) == ([], ["euro-co"])
+
+
+def test_typed_figures_stored_alone_replace_only_the_typed_ones(
+    store: Store, settings: Settings
+) -> None:
+    filed = us_fact("Revenue", 1e9, start=date(2024, 1, 1), end=date(2024, 12, 31), unit="EUR")
+    filed = filed.model_copy(update={"slug": "euro-co", "source": esef.SOURCE})
+    store.replace_facts("euro-co", [filed, filed.model_copy(update={"source": manual.SOURCE})])
+    _refresh_euro_co_with_its_site_down(store, settings)
+    assert (
+        store.facts("euro-co", esef.SOURCE),
+        [fact.period_end.year for fact in store.facts("euro-co", manual.SOURCE)],
+    ) == ([filed], [2025, 2025])
+
+
+def test_a_mistake_in_a_typed_file_is_reported_while_the_filing_source_is_down(
+    store: Store, settings: Settings
+) -> None:
+    in_dollars = EURO_CO_TYPED_2025.replace("currency: EUR", "currency: USD")
+    report = _refresh_euro_co_with_its_site_down(store, settings, in_dollars)
+    assert "currency USD is not reporting_ccy EUR" in report.failed["euro-co"]
 
 
 def _no_rebuild(_settings: Settings) -> None:

@@ -405,6 +405,8 @@ class CompanyJob[T]:
     """Fetches one kind of record company by company, from the source each company names.
 
     ``with_retired`` covers the companies that left the list too: what the track record reads.
+    ``write_without_source`` stores what we have of a company beside its source, when the source
+    fails; the company still counts as failed.
     """
 
     job: Job
@@ -412,6 +414,7 @@ class CompanyJob[T]:
     providers: Mapping[str, Provider[T]]
     write: Callable[[Company, Sequence[T]], int]
     with_retired: bool = False
+    write_without_source: Callable[[Company], int] | None = None
 
     def run(self, watchlist: Watchlist) -> RunReport:
         report = RunReport(self.job)
@@ -435,9 +438,18 @@ class CompanyJob[T]:
             log.warning(
                 "refresh.failed", job=self.job, slug=company.slug, error=describe_error(exc)
             )
+            report.rows += self._store_what_we_have(company)
             return
         report.rows += self.write(company, records)
         report.ok.append(company.slug)
+
+    def _store_what_we_have(self, company: Company) -> int:
+        if self.write_without_source is None:
+            return 0
+        try:
+            return self.write_without_source(company)
+        except ProviderError:  # a mistake in our own file, which the report already names
+            return 0
 
 
 def describe_error(exc: Exception) -> str:
@@ -556,6 +568,9 @@ def build_jobs(store: Store, client: httpx.Client, settings: Settings) -> dict[J
             "manual": manual,
         },
         write=lambda company, facts: store.replace_facts(company.slug, facts),
+        write_without_source=lambda company: store.replace_facts_from(
+            manual.name, company.slug, manual.typed(company)
+        ),
     )
     statements = CompanyJob[StatementFigure](
         Job.STATEMENTS,

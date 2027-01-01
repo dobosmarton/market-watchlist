@@ -1016,7 +1016,7 @@ and the price providers. What remains worth knowing:
   `just gaps` marks a year out of date, switch a company that also files a 20-F to `sec`, or
   type the missing year into `financials/<slug>.yaml`; filed figures replace it once they
   appear. The site often drops connections, so a refresh asks it only for each company's list
-  of reports and downloads those not stored yet.
+  of reports and downloads those not stored yet. Typed figures load even while it is down.
 - **Ratio basis**: `pe_ttm` and the other ratios are trailing twelve months (`basis = ttm`)
   for companies that file 10-Qs, and for the others where Yahoo's last four quarters can be
   trusted: Yahoo defines some lines its own way, so a line is used only when Yahoo's figure
