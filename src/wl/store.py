@@ -253,6 +253,10 @@ CREATE TABLE IF NOT EXISTS raw_short_interest (
     fetched_at TIMESTAMP NOT NULL,
     PRIMARY KEY (slug, settlement)
 );
+-- the day a settlement was first read, which fetching it again leaves alone; the settlements of a
+-- store made before the column get the day of their last fetch here
+ALTER TABLE raw_short_interest ADD COLUMN IF NOT EXISTS first_seen DATE;
+UPDATE raw_short_interest SET first_seen = fetched_at::DATE WHERE first_seen IS NULL;
 CREATE TABLE IF NOT EXISTS concept_map (
     concept VARCHAR NOT NULL, taxonomy VARCHAR NOT NULL, tag VARCHAR NOT NULL,
     priority INTEGER NOT NULL, kind VARCHAR NOT NULL
@@ -461,7 +465,12 @@ class Store:
         bare = [row for row in rows if row.pct_float is None]
         with self._transaction():
             written = self._write("INSERT OR REPLACE INTO raw_short_interest", whole)
-            return written + self._write("INSERT OR IGNORE INTO raw_short_interest", bare)
+            written += self._write("INSERT OR IGNORE INTO raw_short_interest", bare)
+            self._con.execute(
+                "UPDATE raw_short_interest SET first_seen = fetched_at::DATE "
+                "WHERE first_seen IS NULL"
+            )
+            return written
 
     def upsert_filings(self, filings: Sequence[Filing]) -> int:
         return self._write("INSERT OR REPLACE INTO raw_filings", filings)

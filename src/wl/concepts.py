@@ -29,6 +29,10 @@ class Concept(StrEnum):
     OPERATING_CASH_FLOW = "cfo"
     SHARE_BASED_PAY = "share_based_pay"
     CAPEX = "capex"
+    CAPEX_TOTAL = "capex_total"
+    CAPEX_PPE = "capex_ppe"
+    CAPEX_SOFTWARE = "capex_software"
+    CAPEX_INTANGIBLES = "capex_intangibles"
     DEPRECIATION = "dna"
     DEPRECIATION_PPE = "dep_ppe"
     DEPRECIATION_ROU = "dep_rou"
@@ -47,6 +51,7 @@ class Concept(StrEnum):
     DEBT_NONCURRENT = "debt_noncurrent"
     DEBT_CURRENT_TOTAL = "debt_current_total"
     DEBT_CURRENT = "debt_current"
+    DEBT_NOTES = "debt_notes"
     SHORT_TERM_BORROWINGS = "short_term_borrowings"
     EQUITY = "equity"
     TOTAL_ASSETS = "total_assets"
@@ -68,6 +73,7 @@ INSTANTS = frozenset(
         Concept.DEBT_NONCURRENT,
         Concept.DEBT_CURRENT_TOTAL,
         Concept.DEBT_CURRENT,
+        Concept.DEBT_NOTES,
         Concept.SHORT_TERM_BORROWINGS,
         Concept.EQUITY,
         Concept.TOTAL_ASSETS,
@@ -149,11 +155,11 @@ TAGS: dict[Concept, list[tuple[str, str]]] = {
         ("ifrs-full", "AdjustmentsForSharebasedPayments"),
         ("ifrs-full", "ExpenseFromSharebasedPaymentTransactionsWithEmployees"),
     ],
-    Concept.CAPEX: [
-        ("us-gaap", "PaymentsToAcquirePropertyPlantAndEquipment"),
+    # Capital spending is the cash paid for property, plant and equipment, software and other
+    # intangible assets, as the typed files have it: marts.capital_spending works it out from
+    # a line that holds them all, the lines of its parts, or a typed year.
+    Concept.CAPEX_TOTAL: [
         ("us-gaap", "PaymentsToAcquireProductiveAssets"),
-        ("ifrs-full", "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"),
-        ("ifrs-full", "PurchaseOfPropertyPlantAndEquipment"),
         (
             "ifrs-full",
             "PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets",
@@ -163,6 +169,21 @@ TAGS: dict[Concept, list[tuple[str, str]]] = {
             "PurchaseOfPropertyPlantAndEquipmentAndPurchaseOfIntangibleAssetsClassifiedAsInvestingActivities",
         ),
     ],
+    Concept.CAPEX_PPE: [
+        ("us-gaap", "PaymentsToAcquirePropertyPlantAndEquipment"),
+        ("ifrs-full", "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"),
+        ("ifrs-full", "PurchaseOfPropertyPlantAndEquipment"),
+        ("us-gaap", "PaymentsToAcquireAssetsInvestingActivities"),
+    ],
+    Concept.CAPEX_SOFTWARE: [
+        ("us-gaap", "PaymentsForSoftware"),
+        ("us-gaap", "PaymentsToDevelopSoftware"),
+    ],
+    Concept.CAPEX_INTANGIBLES: [
+        ("us-gaap", "PaymentsToAcquireIntangibleAssets"),
+        ("ifrs-full", "PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities"),
+    ],
+    Concept.CAPEX: [],  # typed only: the capital spending of a year no filing gives
     Concept.DEPRECIATION: [
         ("us-gaap", "DepreciationDepletionAndAmortization"),
         ("us-gaap", "DepreciationAndAmortization"),
@@ -266,14 +287,12 @@ TAGS: dict[Concept, list[tuple[str, str]]] = {
     # all borrowings (an IFRS total), or long-term debt with its current portion (a US total)
     # plus short-term borrowings, or the non-current part plus the current part.
     Concept.DEBT_TOTAL: [("ifrs-full", "Borrowings")],
-    Concept.DEBT_LONG_TERM: [
-        ("us-gaap", "LongTermDebt"),
-        ("us-gaap", "DebtInstrumentCarryingAmount"),
-    ],
+    Concept.DEBT_LONG_TERM: [("us-gaap", "LongTermDebt")],
     Concept.DEBT_NONCURRENT: [
         ("us-gaap", "LongTermDebtNoncurrent"),
         ("us-gaap", "ConvertibleNotesPayableNoncurrent"),
         ("us-gaap", "ConvertibleDebtNoncurrent"),
+        ("us-gaap", "ConvertibleLongTermNotesPayable"),
         ("ifrs-full", "NoncurrentPortionOfNoncurrentBorrowings"),
         ("ifrs-full", "LongtermBorrowings"),
         ("us-gaap", "LongTermNotesPayable"),
@@ -292,6 +311,9 @@ TAGS: dict[Concept, list[tuple[str, str]]] = {
         ("ifrs-full", "CurrentPortionOfLongtermBorrowings"),
         ("us-gaap", "LongTermDebtAndCapitalLeaseObligationsCurrent"),  # as the noncurrent one
     ],
+    # the notes' figure for the loans, before their costs or with interest still to come: only
+    # for a filer whose balance sheet tags no debt line of its own
+    Concept.DEBT_NOTES: [("us-gaap", "DebtInstrumentCarryingAmount")],
     Concept.SHORT_TERM_BORROWINGS: [
         ("us-gaap", "ShortTermBorrowings"),
         ("ifrs-full", "ShorttermBorrowings"),

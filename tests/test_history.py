@@ -16,9 +16,10 @@ from wl.sources.price_history import TradingDay, YahooHistoryProvider, month_end
 from .conftest import acme_facts, fiscal_year, make_company
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
     from wl.config import Watchlist
+    from wl.models import Fact
     from wl.store import Row, Store
 
 WINDOW = DateRange(date(2016, 11, 30), date(2026, 11, 28))
@@ -46,6 +47,11 @@ def series(store: Store, metric: str) -> dict[str, float]:
         [metric],
     )
     return {str(row["date"]): float(str(row["value"])) for row in rows}
+
+
+def filed_after_the_split(years: Sequence[list[Fact]]) -> list[Fact]:
+    """Date the years' facts as an annual report that came after the split of May 2025."""
+    return [fact.model_copy(update={"filed": date(2026, 2, 20)}) for year in years for fact in year]
 
 
 def own(store: Store, metric: str) -> Row:
@@ -236,7 +242,7 @@ def test_older_share_counts_are_brought_onto_todays_basis(loaded: Store) -> None
     # a 2-for-1 split in 2025: fiscal 2025's report restates 2024 (200m), 2023 still says 100m
     years = [fiscal_year(y, ebitda=300e6, shares=s)
              for y, s in ((2022, 98e6), (2023, 100e6), (2024, 200e6), (2025, 204e6))]  # fmt: skip
-    loaded.replace_facts("acme", [fact for year in years for fact in year])
+    loaded.replace_facts("acme", filed_after_the_split(years))
     closes = history(("2024-06-30", 25.0), ("2025-06-30", 25.0), splits=(("2025-05-02", 2.0),))
     loaded.replace_price_history("acme", [closes])
 
@@ -249,12 +255,29 @@ def test_older_share_counts_are_brought_onto_todays_basis(loaded: Store) -> None
 
 def test_a_split_the_filings_already_reflect_changes_nothing(loaded: Store) -> None:
     years = [fiscal_year(y, ebitda=300e6, shares=200e6) for y in (2023, 2024)]
-    loaded.replace_facts("acme", [fact for year in years for fact in year])
+    loaded.replace_facts("acme", filed_after_the_split(years))
     loaded.replace_price_history(
         "acme", [history(("2025-06-30", 25.0), splits=(("2025-05-02", 2.0),))]
     )
 
     assert series(loaded, "pe") == {"2025-06-30": 50.0}
+
+
+def test_a_split_after_the_newest_annual_report_rebases_every_year(loaded: Store) -> None:
+    # fiscal 2023 and 2024 filed by February 2025, a 1-for-10 reverse split in May, no report since
+    years = [fiscal_year(y, ebitda=300e6, shares=100e6) for y in (2023, 2024)]
+    loaded.replace_facts("acme", [fact for year in years for fact in year])
+    loaded.replace_price_history(
+        "acme", [history(("2025-06-30", 500.0), splits=(("2025-05-02", 0.1),))]
+    )
+
+    factors = loaded.query("SELECT basis_factor FROM share_basis")
+
+    assert [row["basis_factor"] for row in factors] == [0.1, 0.1]
+    assert series(loaded, "pe") == {"2025-06-30": 50.0}  # 500 x 10m shares over 100m
+    # and today's market cap, until a report counts the new shares
+    (today,) = loaded.query("SELECT market_cap_shares FROM fin_ttm WHERE slug = 'acme'")
+    assert today["market_cap_shares"] == pytest.approx(10e6)
 
 
 def test_a_distribution_is_taken_back_out_of_the_older_prices(loaded: Store) -> None:

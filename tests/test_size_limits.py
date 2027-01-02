@@ -19,11 +19,16 @@ PRE_REVENUE = growing_years(revenue=(1e7, 2e7))  # a small bet
 ESTABLISHED = acme_facts()  # a position
 
 
-def bought(store: Store, watchlist: Watchlist, *, shares: float, capital: float | None) -> None:
-    """Hold ACME bought on 27 Oct 2026 at 44 USD a share, 40 EUR at that day's 1.1."""
-    trade = TradeEntry(
-        id="t1", slug="acme", date=date(2026, 10, 27), side="buy", shares=shares, price=44.0
-    )
+def bought(
+    store: Store,
+    watchlist: Watchlist,
+    *,
+    shares: float,
+    capital: float | None,
+    day: date = date(2026, 10, 27),
+) -> None:
+    """Hold ACME bought at 44 USD a share, 40 EUR at the 1.1 of 27 Oct 2026."""
+    trade = TradeEntry(id="t1", slug="acme", date=day, side="buy", shares=shares, price=44.0)
     stated = None if capital is None else Capital(capital_eur=capital)
     store.replace_ledger(Ledger(trades=to_trades([trade], watchlist), capital=stated))
 
@@ -95,3 +100,12 @@ def test_a_small_bet_bought_past_its_limits_is_a_signal(
 def test_without_capital_or_small_bets_the_limits_still_stand(loaded: Store) -> None:
     row = size_limits(loaded)
     assert (row["capital_eur"], row["small_bets"], row["small_bets_pct"]) == (None, 0, None)
+
+
+def test_a_small_bet_without_a_eur_cost_leaves_their_sum_unknown(
+    loaded: Store, watchlist: Watchlist
+) -> None:
+    loaded.replace_facts("acme", PRE_REVENUE)
+    bought(loaded, watchlist, shares=10, capital=10_000, day=date(2019, 1, 2))  # before any rate
+    row = size_limits(loaded)
+    assert (row["small_bets"], row["small_bets_cost_eur"], row["small_bets_pct"]) == (1, None, None)

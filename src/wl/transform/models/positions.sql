@@ -9,7 +9,8 @@ MODEL (
 -- weight_pct is the position's share of all open positions by EUR value. bet is
 -- marts.strategies' (a small bet or a position), and capital_pct the cost's share of the capital
 -- stated in trades.yaml, null without one: the size limits (marts.size_limits) go by it.
--- realised and realised_eur add up every sell so far, closed holdings included.
+-- realised and realised_eur add up every sell so far, closed holdings included; realised_eur is
+-- NULL when one of them has none.
 WITH trades AS (SELECT * FROM marts.trades),
 
 latest AS (
@@ -23,7 +24,14 @@ opened AS (
     GROUP BY t.slug
 ),
 sold AS (
-    SELECT slug, sum(realised) AS realised, sum(realised_eur) AS realised_eur
+    SELECT
+        slug,
+        coalesce(sum(realised), 0.0) AS realised,
+        -- a sum passes over what it cannot count: one sell without it leaves the total unknown
+        CASE
+            WHEN bool_or(side = 'sell' AND realised_eur IS NULL) THEN NULL
+            ELSE coalesce(sum(realised_eur), 0.0)
+        END AS realised_eur
     FROM trades
     GROUP BY slug
 ),
@@ -35,12 +43,12 @@ valued AS (
         l.shares_after * s.price AS value,
         l.shares_after * s.price / fx.eur_rate AS value_eur,
         o.opened, o.last_trade,
-        coalesce(d.realised, 0.0) AS realised, coalesce(d.realised_eur, 0.0) AS realised_eur,
+        d.realised, d.realised_eur,
         r.bet
     FROM latest AS l
     JOIN opened AS o USING (slug)
     JOIN marts.strategies AS r USING (slug)
-    LEFT JOIN sold AS d USING (slug)
+    JOIN sold AS d USING (slug)
     LEFT JOIN marts.price_stats AS s USING (slug)
     LEFT JOIN marts.fx_latest AS fx ON fx.quote = l.ccy
     WHERE l.shares_after > 0

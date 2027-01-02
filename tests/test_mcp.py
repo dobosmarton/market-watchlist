@@ -144,6 +144,11 @@ def test_gaps_name_companies_without_financials(loaded: Store) -> None:
     assert gap_list(loaded)[-1]["slug"] == "euro-co"
 
 
+def test_query_keeps_the_digits_of_a_small_rate(loaded: Store) -> None:
+    result = run_query(loaded, "SELECT 0.0893214::DOUBLE AS rate, sum(1.25) AS total")
+    assert rows(result["rows"]) == [{"rate": 0.0893214, "total": 1.25}]
+
+
 def test_query_runs_one_select_and_caps_the_rows(loaded: Store) -> None:
     result = run_query(loaded, "SELECT slug FROM valuation ORDER BY slug")
     assert result == {"rows": [{"slug": "acme"}, {"slug": "euro-co"}], "truncated": False}

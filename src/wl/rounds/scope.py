@@ -22,7 +22,7 @@ the round date:
 - insiders: a cluster of insider buys, or an insider's sale above the mart's limit;
 - consensus: this fiscal year's consensus was cut or raised over the last month (a standing
   estimates/estimates_cut or estimates_raised signal, which lapses about a month on);
-- shorts: the shares sold short jumped between two settlements in the window
+- shorts: a jump in the shares sold short was first read in the window
   (price/short_interest_jump; a standing short_interest_high is no trigger, as it would hold
   every round while the short interest stays high);
 - move: the close moved at least max(5%, 2 sigma) since the base close, sigma being the spread

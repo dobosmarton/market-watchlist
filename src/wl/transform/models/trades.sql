@@ -9,6 +9,7 @@ MODEL (
 -- share of the basis (so the average cost per share stays put) and realises the proceeds,
 -- net of the fee, minus that share. A holding ends when the shares reach zero; a later buy
 -- starts a new one (holding = 1, 2, ...) whose cost owes nothing to the earlier one.
+-- A company sold before it retired keeps its trades here, as in the file.
 -- EUR amounts use the rate of the trade's own day: the one typed in the file, else the ECB
 -- reference rate on or before that day (NULL when the stored rates do not reach back that far).
 WITH limits AS (
@@ -75,9 +76,15 @@ based AS (
         CASE WHEN emptied THEN 0.0 ELSE kept_so_far * sum(
             CASE WHEN side = 'buy' THEN net_amount / kept_so_far ELSE 0.0 END
         ) OVER (PARTITION BY slug, holding ORDER BY seq) END AS cost_basis,
-        CASE WHEN emptied THEN 0.0 ELSE kept_so_far * sum(
-            CASE WHEN side = 'buy' THEN net_amount / eur_rate / kept_so_far ELSE 0.0 END
-        ) OVER (PARTITION BY slug, holding ORDER BY seq) END AS cost_basis_eur
+        CASE
+            WHEN emptied THEN 0.0
+            -- a sum passes over what it cannot count: without the rate of one buy no EUR cost
+            WHEN bool_or(side = 'buy' AND eur_rate IS NULL)
+                OVER (PARTITION BY slug, holding ORDER BY seq) THEN NULL
+            ELSE kept_so_far * sum(
+                CASE WHEN side = 'buy' THEN net_amount / eur_rate / kept_so_far ELSE 0.0 END
+            ) OVER (PARTITION BY slug, holding ORDER BY seq)
+        END AS cost_basis_eur
     FROM scaled
 ),
 realised AS (
@@ -89,7 +96,7 @@ realised AS (
     FROM based
 )
 SELECT
-    r.id, r.seq, r.slug, c.name, r.date, r.side, r.shares, r.price, r.ccy, r.fee, r.amount,
+    r.id, r.seq, r.slug, coalesce(c.name, x.name) AS name, r.date, r.side, r.shares, r.price, r.ccy, r.fee, r.amount,
     r.eur_rate, r.note, r.holding,
     CASE WHEN r.emptied THEN 0.0 ELSE r.held END AS shares_after,
     r.cost_basis,
@@ -99,4 +106,5 @@ SELECT
         THEN r.net_amount / r.eur_rate - (r.basis_eur_before - r.cost_basis_eur) END
         AS realised_eur
 FROM realised AS r
-JOIN main.companies AS c USING (slug)
+LEFT JOIN main.companies AS c USING (slug)
+LEFT JOIN main.retired_companies AS x USING (slug)

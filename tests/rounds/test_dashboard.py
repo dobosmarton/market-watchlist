@@ -8,10 +8,11 @@ from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
 
+from tests.conftest import fiscal_year
 from tests.test_check_dates import YEAR_END, check, confirmed, store_dates, yahoo
 from tests.test_scores import with_peers
 from wl.models import CalendarEvent
-from wl.rounds.dashboard import events, list_health, page_rows, scores, track_record
+from wl.rounds.dashboard import events, figures, list_health, page_rows, scores, track_record
 from wl.rounds.dashboard.build import DATASETS, build
 from wl.rounds.dashboard.events import EventNote, note_for
 from wl.rounds.dashboard.page import GLOSSARY_MARK, page_files
@@ -281,6 +282,19 @@ def test_a_check_past_its_day_is_overdue(sources: Sources) -> None:
     store_dates(sources.store, [check(due=TODAY - timedelta(days=1)), check("second", due=TODAY)])
     acme = next(row for row in list_health.company_health(sources) if row["slug"] == "acme")
     assert acme["overdue_checks"] == 1
+
+
+# ---------------------------------------------------------------- the latest results
+def test_the_results_list_only_revenue_and_margin_lines(noted: Store, sources: Sources) -> None:
+    # revenue up 20% at the same margin, and half as many shares again
+    revenue, *rest = fiscal_year(2025, ebitda=340e6, shares=150e6)
+    grown = revenue.model_copy(update={"value": 2.4e9})
+    noted.replace_facts("acme", [*fiscal_year(2024, ebitda=300e6, shares=100e6), grown, *rest])
+    kinds = noted.query("SELECT kind FROM signals WHERE category = 'fundamental' ORDER BY kind")
+    assert [row["kind"] for row in kinds] == ["dilution", "revenue_growing"]
+    assert [row["key"] for row in figures.results_signals(sources)] == [
+        "acme|revenue|revenue_growing"
+    ]
 
 
 # ---------------------------------------------------------------- the list and the track record

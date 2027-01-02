@@ -22,7 +22,7 @@ from mcp.types import ToolAnnotations
 
 from wl import live, trades_file
 from wl.config import Company, Watchlist, load_watchlist
-from wl.export import clean, valuation_rows
+from wl.export import clean, precise, valuation_rows
 from wl.http import make_client
 from wl.pipeline import Job, run_refresh
 from wl.reconcile import BrokerHolding, BrokerRecords, BrokerTrade, Instrument, compare
@@ -65,11 +65,13 @@ TABLES = {
     "ebitda adds back write_downs (impairments inside operating profit) and leaves out "
     "one_off_gains (typed in financials/<slug>.yaml); gross_profit is the filed line, else "
     "revenue less the cost of revenue; equity includes non-controlling interests; net_debt "
-    "takes off cash and short-term investments",
+    "takes off cash and short-term investments; capex is the cash paid for property, plant and "
+    "equipment, software and other intangibles",
     "fin_ttm": "one row per company: trailing twelve months where interim figures allow "
     "(basis 'ttm'), otherwise the latest fiscal year (basis 'annual'); ttm_figures lists the "
     "figures that are trailing, the rest are the fiscal year's; ttm_source filed (10-Qs) or "
-    "yahoo (its quarters, see interim_ttm); reporting currency, full units",
+    "yahoo (its quarters, see interim_ttm); ttm_end is where the trailing figures end, also "
+    "where revenue is not among them; reporting currency, full units",
     "interim_ttm": "one row per company and Yahoo line (tag): the sum of its four newest "
     "quarters, trusted only when Yahoo's fiscal year agrees with the filed one (gap_pct); "
     "problem says why a line is not used",
@@ -85,11 +87,18 @@ TABLES = {
     "results day from calendar, null when unknown); from Yahoo. Not in the score",
     "short_interest": "one row per US-listed company: the newest settlement's shares_short, "
     "pct_float (% of the float), days_to_cover, and change_pct against the settlement before "
-    "(prior_settlement); from Yahoo, twice a month; raw_short_interest keeps every "
-    "settlement. Not in the score",
+    "(prior_settlement; null when the two differ more than tenfold, a fault in the source); "
+    "first_seen is the day we first read the settlement; from Yahoo, twice a month; "
+    "raw_short_interest keeps every settlement. Not in the score",
     "balance_sheet": "one row per company, date and basis (annual report or interim): cash, "
     "short-term investments and debt in the reporting currency, worked out once for fin_annual "
     "and fin_ttm; net debt takes off cash and short-term investments",
+    "capital_spending": "one row per company, basis (annual report or interim) and period: capex "
+    "in the reporting currency, worked out from the lines of one report (the newest) for "
+    "fin_annual and the trailing figures",
+    "share_splits": "one row per split that changed a company's share count: date, ratio (new "
+    "shares for one old), after_annual_report and after_any_report (no report counts the new "
+    "shares yet, so share counts are multiplied by the ratio)",
     "fin_gaps": "companies whose latest fiscal year misses concepts, or whose market cap is "
     "over 25% from the data source's (missing is a list)",
     "profile": "one row per company: what kind of company it is. screen: established with a "
@@ -153,7 +162,8 @@ TABLES = {
     "insider_trades": "one row per insider transaction: SEC Form 4 lines and BaFin "
     "directors' dealings (source); person, role, trade_type (buy, sale, award, exercise ...), "
     "shares, price, value and value_eur, planned (10b5-1 plan, US only), derivative (options "
-    "and units, not shares); an amended Form 4 replaces the original's lines",
+    "and units, not shares); an amended Form 4 replaces the original's lines of the same kind; "
+    "joint: another person reported the same trade too, so count only rows where it is false",
     "calendar": "one row per dated event per company: kind results, ex_dividend, dividend, "
     "guidance or event; source research (our notes, confirmed when the company announced it) "
     "or yahoo (Yahoo Finance's estimates, dropped when our notes give a confirmed date of the "
@@ -528,17 +538,24 @@ def positions_of(store: Store, today: date) -> Row:
         """,
         [today],
     )
+    # a sum passes over what it cannot count: one unknown amount leaves the total unknown
     (total,) = store.query(
-        "SELECT count(*) AS positions, sum(cost_eur) AS cost_eur, sum(value_eur) AS value_eur, "
-        "sum(gain_eur) AS gain_eur, sum(gain_eur) / nullif(sum(cost_eur), 0) * 100 "
-        "AS gain_eur_pct, "
-        # nothing sold is a realised gain of zero; a sell without a EUR rate leaves it unknown
-        "(SELECT CASE WHEN count(*) FILTER (WHERE side = 'sell') = 0 THEN 0.0 "
-        "ELSE sum(realised_eur) END FROM trades) AS realised_eur FROM positions"
+        """
+        SELECT count(*) AS positions,
+               CASE WHEN count(cost_eur) = count(*) THEN sum(cost_eur) END AS cost_eur,
+               CASE WHEN count(value_eur) = count(*) THEN sum(value_eur) END AS value_eur,
+               CASE WHEN count(gain_eur) = count(*) THEN sum(gain_eur) END AS gain_eur,
+               CASE WHEN count(gain_eur) = count(*)
+                    THEN sum(gain_eur) / nullif(sum(cost_eur), 0) * 100 END AS gain_eur_pct,
+               (SELECT CASE WHEN bool_or(side = 'sell' AND realised_eur IS NULL) THEN NULL
+                            ELSE coalesce(sum(realised_eur), 0.0) END
+                FROM trades) AS realised_eur
+        FROM positions
+        """
     )
     (size,) = store.query("SELECT * FROM size_limits")
     return {
-        "positions": [_cleaned(row) for row in rows],
+        "positions": [{**_cleaned(row), "shares": precise(row["shares"])} for row in rows],
         "total_eur": _cleaned(total),
         "size": _cleaned(size),
     }
@@ -816,7 +833,8 @@ def run_query(store: Store, sql: str) -> Row:
         rows, truncated = store.select(sql, MAX_QUERY_ROWS)
     except (ValueError, duckdb.Error) as exc:
         raise ToolError(str(exc)) from exc
-    return {"rows": [_cleaned(row) for row in rows], "truncated": truncated}
+    precise_rows = [{key: precise(value) for key, value in row.items()} for row in rows]
+    return {"rows": precise_rows, "truncated": truncated}
 
 
 def chart_of(store: Store, sql: str, spec: dict[str, object], title: str | None) -> Row:
@@ -1115,8 +1133,8 @@ def build_server(settings: Settings) -> MCPServer:  # noqa: C901, PLR0915  (a sm
         drawdowns of 20%+, monthly moves of 15%+, volume spikes; for US listings
         short_interest_high, 10%+ of the float sold short, and short_interest_jump, 25%+ more
         shares sold short than at the settlement before once 5%+ of the float, dated by the
-        settlement), estimates (from Yahoo, never in the score: results_beat or results_miss
-        for a quarter's EPS 5%+ above or below the consensus, dated by its results day;
+        day it was first read), estimates (from Yahoo, never in the score: results_beat or
+        results_miss for a quarter's EPS 5%+ above or below the consensus, dated by its results day;
         estimates_cut or estimates_raised, standing, when this fiscal year's revenue or EPS
         consensus moved 5%+ in a month with 3+ analysts), fundamental (revenue
         growth or decline and operating margin change in the latest fiscal year and over the

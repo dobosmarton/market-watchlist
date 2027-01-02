@@ -16,13 +16,13 @@ WITH figures AS (
     SELECT
         t.slug, t.ccy, t.cash, t.short_term_investments, t.balance_sheet_end,
         coalesce(
-            t.basis = 'ttm' AND t.ttm_source = 'filed'
+            t.ttm_source = 'filed'
             AND list_contains(t.ttm_figures, 'op_income')
             AND list_contains(t.ttm_figures, 'cfo')
             AND (list_contains(t.ttm_figures, 'capex') OR y.capex IS NULL),
             FALSE
         ) AS trailing,
-        t.period_end AS ttm_end, t.op_income AS ttm_op_income, t.cfo AS ttm_cfo,
+        t.ttm_end, t.op_income AS ttm_op_income, t.cfo AS ttm_cfo,
         t.capex AS ttm_capex,
         y.period_end AS fiscal_year_end, y.op_income AS fy_op_income, y.cfo AS fy_cfo,
         y.capex AS fy_capex

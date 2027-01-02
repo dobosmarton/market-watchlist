@@ -3,13 +3,17 @@ MODEL (
     kind VIEW
 );
 
--- Each company's mapped concepts per period, in the reporting currency: the best tag wins.
+-- Each company's mapped concepts per period, in the reporting currency: the latest filing that
+-- gives the figure wins, then the best of its tags. The filing comes first because a later
+-- report restates a year, or drops a line that was wrong, without using the same tag. Typed
+-- figures have no filing date, so any filed one beats them, except the typed corrections of a
+-- filer's own mistakes (form 'correction'), which beat every filing.
 -- Annual reports only: 10-Qs and typed interim periods repeat the prior year-end balance
 -- sheet, which must not outrank it.
 -- Flow concepts must cover roughly a year (330-400 days); instants sit on the fiscal year end.
 -- A concept_map taxonomy of '*' matches the tag under any prefix (ESEF extension taxonomies).
 -- Tags of equal priority (a concept whose largest value wins, concepts.LARGEST_WINS) are
--- ranked by value after the filing date.
+-- ranked by value.
 WITH candidates AS (
     SELECT
         f.slug, m.concept, m.priority, m.kind, f.period_start, f.period_end, f.value, f.unit,
@@ -30,7 +34,8 @@ ranked AS (
     SELECT *,
         row_number() OVER (
             PARTITION BY slug, concept, period_end
-            ORDER BY priority, filed DESC NULLS LAST, value DESC
+            ORDER BY
+                coalesce(form, '') = 'correction' DESC, filed DESC NULLS LAST, priority, value DESC
         ) AS rn
     FROM candidates
 )

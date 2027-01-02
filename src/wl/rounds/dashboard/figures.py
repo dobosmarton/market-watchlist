@@ -69,10 +69,11 @@ def results_signals(sources: Sources) -> list[Row]:
     rows = sources.store.query("""
         WITH s AS (
             SELECT *, CASE WHEN kind LIKE 'revenue%' THEN 'revenue' ELSE 'margin' END AS measure
-            FROM signals WHERE category = 'fundamental'
+            FROM signals
+            WHERE category = 'fundamental' AND regexp_matches(kind, '^(revenue|margin)_')
         )
-        SELECT s.slug || '|' || s.measure AS key, s.slug, s.name AS company, s.measure, s.kind,
-               s.date, s.title, s.value, s.source, s.held
+        SELECT concat_ws('|', s.slug, s.measure, s.kind) AS key, s.slug,
+               s.name AS company, s.measure, s.kind, s.date, s.title, s.value, s.source, s.held
         FROM s JOIN fundamental_signals AS f USING (slug)
         WHERE s.date = f.ttm_end
            OR (s.measure = 'revenue' AND f.ttm_revenue_change_pct IS NULL)
@@ -145,8 +146,9 @@ def position_signals(sources: Sources) -> list[Row]:
 
 
 # ---------------------------------------------------------------- units
-def billions(row: Fields, key: str, digits: int = 2) -> float:
-    return round((optional_number(row, key) or 0) / BILLION, digits)
+def billions(row: Fields, key: str, digits: int = 2) -> float | None:
+    value = optional_number(row, key)
+    return None if value is None else round(value / BILLION, digits)
 
 
 def _millions(row: Fields, key: str) -> float | None:

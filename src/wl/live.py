@@ -138,8 +138,15 @@ def update_company(settings: Settings, company: Company, *, force: bool = False)
 
 
 def remove_company(settings: Settings, slug: str) -> None:
-    """Take a company off the watchlist and drop its data (a later add fetches it again)."""
-    watchlist_file.remove(_existing(settings.watchlist_path), slug)
+    """Take a company off the watchlist and drop its data (a later add fetches it again).
+
+    One with trades stays: the trades file would name a company that is on no list.
+    """
+    path = _existing(settings.watchlist_path)
+    if any(entry.slug == slug for entry in trades_file.read(settings.trades_path)):
+        msg = f"{slug} has trades (trades.yaml); retire it instead, which keeps its record"
+        raise ChangeRefusedError(msg)
+    watchlist_file.remove(path, slug)
     _forget(settings, slug)
     _export(settings)
 

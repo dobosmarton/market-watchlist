@@ -271,6 +271,7 @@ def test_insiders_buying_within_90_days_of_each_other_are_a_cluster(
     second = first.model_copy(update={
         "id": "0001234567-27-000001", "person": person,
         "trade_date": first.trade_date + timedelta(days=days_later),
+        "owned_after": (first.owned_after or 0) + 500,  # a holding of their own
     })  # fmt: skip
     loaded.upsert_insider_trades([first, second])
     assert signal_title(loaded, "insider_cluster") == title
@@ -287,3 +288,58 @@ def test_an_amended_form4_replaces_the_trades_it_restates(loaded: Store) -> None
     assert [(row["id"], row["price"]) for row in rows] == [("0001234567-26-000012", 55.0)]
     (buy,) = loaded.query("SELECT title FROM signals WHERE kind = 'insider_buy'")
     assert str(buy["title"]).endswith("at 55.00 USD")
+
+
+def test_an_amendment_leaves_the_kinds_of_trade_it_does_not_mention(loaded: Store) -> None:
+    sales = form4("form4_sales", "0001234567-26-000009", date(2026, 10, 15))
+    (withheld,) = [trade for trade in sales if trade.code == "F"]
+    amended = withheld.model_copy(
+        update={"id": "0001234567-26-000012", "amendment": True, "shares": 600.0}
+    )
+    loaded.upsert_insider_trades([*sales, amended])
+    rows = loaded.query(
+        "SELECT code, sum(shares) AS shares FROM insider_trades GROUP BY code ORDER BY code"
+    )
+    assert [(row["code"], row["shares"]) for row in rows] == [("F", 600.0), ("S", 5000.0)]
+
+
+def test_a_trade_two_filers_report_together_counts_once(loaded: Store) -> None:
+    sales = form4("form4_sales", "0001234567-26-000009", date(2026, 10, 15))
+    fund = [
+        trade.model_copy(update={"id": "0001234567-26-000013", "person": "ROE FUND LLC"})
+        for trade in sales
+    ]
+    loaded.upsert_insider_trades([*sales, *fund])
+    rows = loaded.query("SELECT title FROM signals WHERE kind = 'insider_sale'")
+    assert [str(row["title"]).split(" (")[0] for row in rows] == ["ROE FUND LLC"]
+
+
+def test_a_new_role_leaves_a_persons_months_sales_together(loaded: Store) -> None:
+    first, *rest = [
+        trade
+        for trade in form4("form4_sales", "0001234567-26-000009", date(2026, 10, 15))
+        if trade.code == "S"
+    ]
+    earlier = first.model_copy(
+        update={"role": "Controller", "trade_date": first.trade_date - timedelta(days=5)}
+    )
+    loaded.upsert_insider_trades([earlier, *rest])
+    title = str(signal_title(loaded, "insider_sale"))
+    assert title.startswith("ROE RICHARD (Chief Financial Officer) sold 5,000 shares")
+
+
+def test_a_buy_without_a_price_leaves_the_average_price_alone(loaded: Store) -> None:
+    buy = open_market_buy()
+    unpriced = buy.model_copy(update={"line": buy.line + 10, "price": None})
+    loaded.upsert_insider_trades([buy, unpriced])
+    title = str(signal_title(loaded, "insider_buy"))
+    assert title.endswith("bought 2,000 shares (about EUR 45k) at 49.50 USD")
+
+
+def test_a_banks_notes_are_no_offering(loaded: Store, tmp_path: Path) -> None:
+    entries = edgar.parse_submissions(
+        1234567, fixture_bytes("edgar_submissions.json"), date(2025, 11, 1)
+    )
+    loaded.upsert_filings(edgar.filings_of("acme", entries))
+    with_industry(loaded, tmp_path, metric="pe")
+    assert signal_title(loaded, "offering") is None

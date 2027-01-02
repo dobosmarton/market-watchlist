@@ -46,7 +46,10 @@ SELECT
     *,
     market_cap + net_debt AS enterprise_value,
     market_cap / nullif(net_income, 0) AS pe_ttm,
-    (market_cap + net_debt) / nullif(ebitda, 0) AS ev_ebitda,
+    -- a loss over an enterprise value below zero (more net cash than market cap) would read as
+    -- a low multiple, so it gives none; one of the two below zero shows as a negative ratio
+    CASE WHEN ebitda > 0 OR market_cap + net_debt > 0
+        THEN (market_cap + net_debt) / nullif(ebitda, 0) END AS ev_ebitda,
     fcf / nullif(market_cap, 0) * 100 AS fcf_yield_pct,
     -- only for positive EBITDA: below zero it flips the sign, so net debt would read as net cash
     CASE WHEN ebitda > 0 THEN net_debt / ebitda END AS net_debt_ebitda,

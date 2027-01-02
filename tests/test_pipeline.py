@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import math
 from datetime import date
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 import httpx
@@ -11,7 +12,7 @@ import respx
 
 from wl import pipeline
 from wl.config import Watchlist
-from wl.export import write_exports
+from wl.export import precise, write_exports
 from wl.models import Fact, FxRate, ListingFigures, PriceBar
 from wl.pipeline import CompanyJob, FxJob, Job, RunReport, build_jobs
 from wl.sources import esef, manual
@@ -63,6 +64,33 @@ def test_valuation(loaded: Store) -> None:
     assert fcf_yield == pytest.approx(8.0)
     assert nd_ebitda == pytest.approx(5e8 / 3e8)
     assert pos == pytest.approx(50.0)  # 50 within 40..60
+
+
+@pytest.mark.parametrize(
+    ("op_income", "cash", "ev_ebitda"),
+    [(-4e8, 5e8, -5.5e9 / 3e8), (2e8, 7e9, -1e9 / 3e8), (-4e8, 7e9, None)],
+    ids=["a loss", "more net cash than market cap", "both"],
+)
+def test_a_loss_over_a_negative_enterprise_value_is_no_low_multiple(
+    loaded: Store, op_income: float, cash: float, ev_ebitda: float | None
+) -> None:
+    tags = {"OperatingIncomeLoss": op_income, "CashAndCashEquivalentsAtCarryingValue": cash}
+    loaded.replace_facts("acme", [
+        fact.model_copy(update={"value": tags.get(fact.tag, fact.value)}) for fact in acme_facts()
+    ])  # fmt: skip
+    expected = None if ev_ebitda is None else pytest.approx(ev_ebitda)
+    assert one(loaded, "SELECT ev_ebitda FROM valuation WHERE slug = 'acme'") == (expected,)
+
+
+def test_the_price_tables_take_the_same_52_weeks(loaded: Store) -> None:
+    a_year_before = PriceBar(
+        slug="acme", date=date(2025, 10, 27), open=None, high=90.0, low=30.0, close=60.0,
+        volume=None, ccy="USD", source="twelvedata",
+    )  # fmt: skip
+    loaded.upsert_prices([a_year_before])
+    ranges = "SELECT wk52_low, wk52_high FROM {} WHERE slug = 'acme'"
+    stats, signals = (one(loaded, ranges.format(t)) for t in ("price_stats", "price_signals"))
+    assert stats == signals == (30.0, 90.0)
 
 
 def test_untagged_debt_counts_as_zero_once_cash_is_reported(loaded: Store) -> None:
@@ -167,6 +195,109 @@ def test_manual_figures_fill_gaps_but_never_override_xbrl(loaded: Store) -> None
         manual_fact("debt_total", 7e8, flow=False),
     ])  # fmt: skip
     assert one(loaded, "SELECT revenue, debt FROM fin_annual") == (2e9, 7e8)
+
+
+@pytest.mark.parametrize(
+    ("first", "later", "column"),
+    [
+        # a first report that tags thousands as millions, which the later ones leave out
+        (("Revenues", 1.2e9), ("RevenueFromContractWithCustomerExcludingAssessedTax", 1.1e7),
+         "revenue"),
+        # a business sold since: the later report gives the cash flow without it
+        (("NetCashProvidedByUsedInOperatingActivities", 4e8),
+         ("NetCashProvidedByUsedInOperatingActivitiesContinuingOperations", 2e8), "cfo"),
+    ],
+    ids=["a wrong line dropped", "a year restated"],
+)  # fmt: skip
+def test_a_later_report_beats_the_first_one_whatever_its_tag(
+    loaded: Store, first: tuple[str, float], later: tuple[str, float], column: str
+) -> None:
+    facts = [
+        us_fact(tag, value, start=FY_2024[0], end=FY_2024[1]).model_copy(update={"filed": filed})
+        for (tag, value), filed in ((first, date(2025, 2, 20)), (later, date(2026, 2, 20)))
+    ]
+    loaded.replace_facts("acme", [*acme_facts(without=first[0]), *facts])
+
+    assert one(loaded, f"SELECT {column} FROM fin_annual") == (later[1],)  # noqa: S608
+
+
+def correction(concept: str, value: float, *, flow: bool = True) -> Fact:
+    """Build a figure of fiscal 2024 that ACME's filing tags wrongly, typed as it should be."""
+    fact = manual_fact(concept, value, flow=flow)
+    return fact.model_copy(update={"form": "correction", "filed": None})
+
+
+def test_a_correction_beats_every_filing(loaded: Store) -> None:
+    wrong_unit = us_fact(
+        "WeightedAverageNumberOfSharesOutstandingBasic", 1e11,
+        start=FY_2024[0], end=FY_2024[1], unit="shares",
+    )  # fmt: skip
+    right = correction("shares_basic", 1e8).model_copy(update={"unit": "shares"})
+    deposits = correction("short_term_investments", 3e8, flow=False)
+    loaded.replace_facts("acme", [*acme_facts(), wrong_unit, right, deposits])
+
+    assert one(loaded, "SELECT shares_basic, net_debt FROM fin_annual") == (1e8, 2e8)
+
+
+CAPEX_PPE = ("PaymentsToAcquirePropertyPlantAndEquipment", 1e8)
+CAPEX_TOTAL = ("PaymentsToAcquireProductiveAssets", 1.9e8)
+CAPEX_PART_OF_IT = ("PaymentsToAcquireProductiveAssets", 4e7)  # a segment note's line
+CAPEX_SOFTWARE = ("PaymentsForSoftware", 7e7)
+CAPEX_INTANGIBLES = ("PaymentsToAcquireIntangibleAssets", 2e7)
+
+
+def capital_lines(*lines: tuple[str, float], filed: date = date(2025, 2, 20)) -> list[Fact]:
+    """Build the capital spending lines of fiscal 2024 as one of ACME's annual reports has them."""
+    return [
+        us_fact(tag, value, start=FY_2024[0], end=FY_2024[1]).model_copy(update={"filed": filed})
+        for tag, value in lines
+    ]
+
+
+@pytest.mark.parametrize(
+    ("lines", "typed", "capex"),
+    [
+        ([CAPEX_PPE], None, 1e8),
+        ([CAPEX_PPE, CAPEX_SOFTWARE, CAPEX_INTANGIBLES], None, 1.9e8),
+        ([CAPEX_TOTAL, CAPEX_PPE, CAPEX_SOFTWARE, CAPEX_INTANGIBLES], None, 1.9e8),
+        ([CAPEX_TOTAL, CAPEX_PPE, CAPEX_SOFTWARE], None, 1.7e8),
+        ([CAPEX_TOTAL, CAPEX_PPE], None, 1.9e8),
+        ([CAPEX_PART_OF_IT, CAPEX_PPE], None, 1e8),
+        ([CAPEX_PPE], manual_fact("capex", 5e8), 1e8),
+        ([CAPEX_SOFTWARE], manual_fact("capex", 5e8), 5e8),
+        ([], manual_fact("capex", 5e8), 5e8),
+        ([CAPEX_TOTAL, CAPEX_PPE], correction("capex_total", 1.5e8), 1.5e8),
+    ],
+    ids=["equipment alone", "its parts add up", "a line with them all counts once",
+         "the parts beat a total that differs", "a total beside equipment alone",
+         "a total of a part of it", "filed beats typed", "software alone is no capital spending",
+         "a typed year", "a correction beats the filing"],
+)  # fmt: skip
+def test_capital_spending_counts_software_and_other_intangibles_once(
+    loaded: Store, lines: list[tuple[str, float]], typed: Fact | None, capex: float
+) -> None:
+    others = acme_facts(without=CAPEX_PPE[0])
+    loaded.replace_facts("acme", [*others, *capital_lines(*lines), *([typed] if typed else [])])
+
+    assert one(loaded, "SELECT capex, fcf FROM fin_annual") == (capex, 5e8 - capex)
+
+
+@pytest.mark.parametrize(
+    ("first", "later", "capex"),
+    [
+        ([CAPEX_TOTAL], [CAPEX_PPE], 1e8),
+        ([CAPEX_PPE, CAPEX_SOFTWARE], [CAPEX_TOTAL], 1.9e8),
+        ([CAPEX_PPE, CAPEX_SOFTWARE], [CAPEX_PPE], 1e8),
+    ],
+    ids=["a total no longer given", "a total given since", "a part no longer given"],
+)
+def test_capital_spending_never_mixes_the_lines_of_two_reports(
+    loaded: Store, first: list[tuple[str, float]], later: list[tuple[str, float]], capex: float
+) -> None:
+    reports = [*capital_lines(*first), *capital_lines(*later, filed=date(2026, 2, 20))]
+    loaded.replace_facts("acme", [*acme_facts(without=CAPEX_PPE[0]), *reports])
+
+    assert one(loaded, "SELECT capex FROM fin_annual") == (capex,)
 
 
 # ---------------------------------------------------------------- trailing twelve months
@@ -461,6 +592,8 @@ def test_debt_with_finance_leases_counts_when_nothing_narrower_is_filed(
 DEBT_LEVELS = {
     "long-term debt plus short-term borrowings": (
         US, {"LongTermDebt": 1e9, "ShortTermBorrowings": 2e8}, 1.2e9),
+    "a nil long-term line beside a loan due within the year": (
+        US, {"LongTermDebt": 0.0, "LongTermDebtCurrent": 5e7}, 5e7),
     "current debt that includes short-term borrowings": (
         US, {DEBT_NONCURRENT: 8e8, "DebtCurrent": 3e8, "ShortTermBorrowings": 1e8}, 1.1e9),
     "a short-term borrowing tagged twice": (
@@ -509,10 +642,31 @@ def test_the_quarter_end_debt_counts_every_borrowing_once(loaded: Store) -> None
     assert one(loaded, "SELECT debt FROM fin_ttm WHERE slug = 'acme'") == (8.5e8,)
 
 
+@pytest.mark.parametrize(
+    ("lines", "debt"),
+    [
+        # what the notes say a loan comes to can hold interest still to be paid
+        ((("LongTermDebtNoncurrent", 1.2e8), ("DebtInstrumentCarryingAmount", 1.8e8)), 1.2e8),
+        ((("DebtInstrumentCarryingAmount", 1.8e8), ("DebtCurrent", 0.0)), 1.8e8),
+        ((("DebtCurrent", 3.4e8), ("ConvertibleLongTermNotesPayable", 2.4e8)), 5.8e8),
+    ],
+    ids=["the balance sheet beats the notes", "the notes alone", "convertible notes count"],
+)
+def test_debt_is_what_the_balance_sheet_carries(
+    loaded: Store, lines: Sequence[tuple[str, float]], debt: float
+) -> None:
+    filed = [us_fact(tag, value, start=None, end=FY_2024[1]) for tag, value in lines]
+    loaded.replace_facts("acme", [*acme_facts(without=DEBT_NONCURRENT), *filed])
+
+    assert one(loaded, "SELECT debt FROM fin_annual") == (debt,)
+
+
 OP_INCOME_UP_50M = first_halves("OperatingIncomeLoss", 1.5e8, 1e8)
 DNA_UP_10M = first_halves("DepreciationDepletionAndAmortization", 6e7, 5e7)
 CFO_UP_100M = first_halves("NetCashProvidedByUsedInOperatingActivities", 3e8, 2e8)
 CAPEX_UP_10M = first_halves("PaymentsToAcquirePropertyPlantAndEquipment", 6e7, 5e7)
+SOFTWARE_UP_5M = first_halves("PaymentsForSoftware", 1.5e7, 1e7)
+PART_OF_CAPEX_UP_40M = first_halves(CAPEX_PART_OF_IT[0], 4.5e7, 5e6)
 
 
 DEPRECIATION_UP_20M = first_halves("Depreciation", 7e7, 5e7)
@@ -540,8 +694,18 @@ def test_ebitda_is_the_fiscal_years_unless_all_its_parts_are_trailing(
 
 @pytest.mark.parametrize(
     ("interim", "fcf"),
-    [(CFO_UP_100M, 4e8), ([*CFO_UP_100M, *CAPEX_UP_10M], 4.9e8)],
-    ids=["only operating cash flow trailing", "both parts trailing"],
+    [
+        (CFO_UP_100M, 4e8),
+        ([*CFO_UP_100M, *CAPEX_UP_10M], 4.9e8),
+        ([*CFO_UP_100M, *CAPEX_UP_10M, *SOFTWARE_UP_5M], 4.85e8),
+        ([*CFO_UP_100M, *CAPEX_UP_10M, *PART_OF_CAPEX_UP_40M], 4.9e8),
+    ],
+    ids=[
+        "only operating cash flow trailing",
+        "both parts trailing",
+        "software on its own line",
+        "a total of a part of it",
+    ],
 )
 def test_free_cash_flow_is_the_fiscal_years_unless_all_its_parts_are_trailing(
     loaded: Store, interim: list[Fact], fcf: float
@@ -732,6 +896,23 @@ def test_companies_without_quarterlies_are_valued_on_the_annual_report(loaded: S
         loaded, "SELECT basis, fin_period_end FROM valuation WHERE slug = 'acme'"
     )
     assert (basis, period_end) == ("annual", date(2024, 12, 31))
+
+
+@pytest.mark.parametrize(
+    ("value", "shown"),
+    [
+        (0.0893214567, 0.0893215),
+        (37.183417085, 37.1834),
+        (123456.789, 123456.79),
+        (Decimal("1.50"), 1.5),
+        (0.0, 0.0),
+        (math.inf, None),
+        (date(2026, 10, 27), "2026-10-27"),
+        (7, 7),
+    ],
+)
+def test_a_small_number_keeps_six_digits(value: object, shown: object) -> None:
+    assert precise(value) == shown
 
 
 def test_export(loaded: Store, tmp_path: Path) -> None:

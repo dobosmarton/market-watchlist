@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 from datetime import date
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -14,6 +15,7 @@ if TYPE_CHECKING:
 
 _BILLION = 1e9
 _MILLION = 1e6
+_SIGNIFICANT_DIGITS = 6
 
 
 def write_exports(store: Store, out_dir: Path) -> dict[str, int]:
@@ -83,9 +85,20 @@ def _scaled(value: object, divisor: float) -> object:
 
 
 def clean(value: object, digits: int = 2) -> object:
-    """JSON-safe values: NaN and infinity become null, dates ISO strings, floats rounded."""
+    """JSON-safe values: NaN and infinity become null, dates ISO strings, numbers rounded."""
+    if isinstance(value, Decimal):
+        value = float(value)
     if isinstance(value, float):
         return None if math.isnan(value) or math.isinf(value) else round(value, digits)
     if isinstance(value, date):
         return value.isoformat()
     return value
+
+
+def precise(value: object) -> object:
+    """Clean a value but keep a small number (a rate, a share count) to six digits that count."""
+    if isinstance(value, Decimal):
+        value = float(value)
+    if not isinstance(value, float) or not value or not math.isfinite(value):
+        return clean(value)
+    return clean(value, max(2, _SIGNIFICANT_DIGITS - 1 - math.floor(math.log10(abs(value)))))

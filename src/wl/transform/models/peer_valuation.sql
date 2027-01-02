@@ -5,10 +5,9 @@ MODEL (
 
 -- Each watchlist company against its own industry, on the multiple the industry file names.
 -- The peers' multiples come from marts.peer_multiples, on one basis per industry:
---   reported  the company is valued the same way, on its own reported year
---             (marts.valuation_history, latest), or on its trailing filings
---             (marts.valuation) when no annual report gives today's share count, as after a
---             spin-off
+--   reported  the company is valued the same way: today's market cap (marts.valuation) over
+--             the figures and net debt of its latest annual report; or on its trailing filings
+--             when that report gives no share count, as before a spin-off, or only a loss
 --   ttm       the company on a data source's raw trailing amounts too, trusted only when
 --             that multiple is within ttm_tolerance of the one from its own reports,
 --             since a source's EBITDA can follow other definitions (Yahoo's does for some)
@@ -68,17 +67,38 @@ latest_year AS (
     QUALIFY row_number() OVER (PARTITION BY slug ORDER BY period_end DESC) = 1
 ),
 
--- the company's own reported figures: trailing where its filed 10-Qs give them; a data
+-- the company's own reported figures, on two bases: its latest annual report, for a company
+-- that was already listed then (the report counts its shares), and its trailing filings; a data
 -- source's trailing figures are not reported ones, so those companies keep their fiscal year
 own_figures AS (
     SELECT
-        v.slug, v.market_cap, v.enterprise_value,
-        CASE WHEN v.net_debt < 0 THEN -v.net_debt END AS net_cash,
-        CASE WHEN v.ttm_source = 'filed' THEN v.ebitda ELSE a.ebitda END AS ebitda,
-        CASE WHEN v.ttm_source = 'filed' THEN v.net_income ELSE a.net_income END AS net_income,
-        CASE WHEN v.ttm_source = 'filed' THEN v.revenue ELSE a.revenue END AS revenue
+        v.slug, b.basis, v.market_cap,
+        v.market_cap + CASE b.basis WHEN 'annual' THEN a.net_debt ELSE v.net_debt END
+            AS enterprise_value,
+        CASE WHEN b.basis = 'trailing' AND v.net_debt < 0 THEN -v.net_debt END AS net_cash,
+        CASE WHEN b.basis = 'trailing' AND v.ttm_source = 'filed' THEN v.ebitda ELSE a.ebitda END
+            AS ebitda,
+        CASE WHEN b.basis = 'trailing' AND v.ttm_source = 'filed'
+            THEN v.net_income ELSE a.net_income END AS net_income,
+        CASE WHEN b.basis = 'trailing' AND v.ttm_source = 'filed' THEN v.revenue ELSE a.revenue END
+            AS revenue
     FROM marts.valuation AS v
+    CROSS JOIN (VALUES ('annual'), ('trailing')) AS b(basis)
     LEFT JOIN latest_year AS a USING (slug)
+    WHERE b.basis = 'trailing' OR coalesce(a.shares_basic, a.shares_diluted) IS NOT NULL
+),
+
+own_multiples AS (
+    SELECT
+        m.slug, f.basis,
+        CASE m.metric
+            WHEN 'ev_ebitda' THEN CASE WHEN f.ebitda > 0 THEN f.enterprise_value / f.ebitda END
+            WHEN 'pe' THEN CASE WHEN f.net_income > 0 THEN f.market_cap / f.net_income END
+            WHEN 'ev_sales' THEN CASE WHEN f.revenue > 0 THEN f.enterprise_value / f.revenue END
+            WHEN 'price_cash' THEN f.market_cap / f.net_cash
+        END AS value
+    FROM metric_of AS m
+    JOIN own_figures AS f USING (slug)
 ),
 
 -- the company's multiple on trailing figures, and on its own reported ones
@@ -86,18 +106,13 @@ company AS (
     SELECT
         m.*,
         t.value AS ttm,
-        coalesce(h.value, CASE m.metric
-            WHEN 'ev_ebitda' THEN CASE WHEN v.ebitda > 0 THEN v.enterprise_value / v.ebitda END
-            WHEN 'pe' THEN CASE WHEN v.net_income > 0 THEN v.market_cap / v.net_income END
-            WHEN 'ev_sales' THEN CASE WHEN v.revenue > 0 THEN v.enterprise_value / v.revenue END
-            WHEN 'price_cash' THEN v.market_cap / v.net_cash
-        END) AS reported,
+        coalesce(y.value, r.value) AS reported,
         coalesce(b.peer_data, 'ttm') AS peer_data
     FROM metric_of AS m
     LEFT JOIN marts.listing_multiples AS t
         ON t.slug = m.slug AND t.basis = 'ttm' AND t.metric = m.metric
-    LEFT JOIN marts.valuation_history AS h ON h.slug = m.slug AND h.metric = m.metric AND h.latest
-    LEFT JOIN own_figures AS v ON v.slug = m.slug
+    LEFT JOIN own_multiples AS y ON y.slug = m.slug AND y.basis = 'annual'
+    LEFT JOIN own_multiples AS r ON r.slug = m.slug AND r.basis = 'trailing'
     LEFT JOIN industry_basis AS b ON b.industry = m.industry
 ),
 

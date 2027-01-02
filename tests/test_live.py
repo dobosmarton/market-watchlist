@@ -159,6 +159,15 @@ def test_remove_drops_the_entry_and_its_data(listed: Settings, refresh: FakeRefr
     assert exported(listed) == ["euro-co"]
 
 
+def test_a_company_with_trades_is_not_removed(listed: Settings) -> None:
+    listed.trades_path.write_text(
+        "trades:\n  - {id: a, slug: acme, date: 2026-10-27, side: buy, shares: 1, price: 40}\n"
+    )
+    with pytest.raises(live.ChangeRefusedError, match="acme has trades"):
+        live.remove_company(listed, "acme")
+    assert slugs_in_file(listed) == ["acme", "euro-co"]
+
+
 def test_changes_need_a_watchlist_file(served: Settings) -> None:
     with pytest.raises(live.ChangeRefusedError, match=r"watchlist\.yaml not found"):
         live.remove_company(served, "acme")

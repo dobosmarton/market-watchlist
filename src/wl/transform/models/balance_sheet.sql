@@ -15,14 +15,15 @@ MODEL (
 -- short-term borrowings; or the non-current part plus the current part, where the current
 -- part is all current borrowings (debt_current_total) or the current portion of long-term
 -- debt plus short-term borrowings. A short-term borrowing tagged with the same value as the
--- current portion is one item tagged twice and counts once.
+-- current portion is one item tagged twice and counts once. A figure from the notes alone
+-- (debt_notes) counts only where the balance sheet tags no long-term debt.
 -- Short-term investments are a filer's own line for them (the largest, concepts.LARGEST_WINS),
 -- else its cash-and-short-term-investments line less its cash.
 WITH worked_out AS (
     SELECT unnest([
         'cash', 'short_term_investments', 'cash_and_short_term_investments', 'debt_total',
         'debt_long_term', 'debt_noncurrent', 'debt_current_total', 'debt_current',
-        'short_term_borrowings'
+        'short_term_borrowings', 'debt_notes'
     ]) AS concept
 ),
 annual AS (
@@ -31,7 +32,7 @@ annual AS (
     WHERE concept IN (SELECT concept FROM worked_out)
 ),
 interim AS (
-    -- one value per concept and date: best tag first, then the latest filing
+    -- one value per concept and date: the latest filing, then its best tag
     SELECT f.slug, f.period_end, 'interim' AS basis, m.concept, f.value
     FROM main.raw_facts AS f
     JOIN main.concept_map AS m ON m.tag = f.tag AND m.taxonomy IN (f.taxonomy, '*')
@@ -42,7 +43,7 @@ interim AS (
       AND f.unit = c.reporting_ccy
     QUALIFY row_number() OVER (
         PARTITION BY f.slug, m.concept, f.period_end
-        ORDER BY m.priority, f.filed DESC NULLS LAST, f.value DESC
+        ORDER BY f.filed DESC NULLS LAST, m.priority, f.value DESC
     ) = 1
 ),
 wide AS (
@@ -59,7 +60,8 @@ wide AS (
         max(value) FILTER (WHERE concept = 'debt_noncurrent') AS debt_noncurrent,
         max(value) FILTER (WHERE concept = 'debt_current_total') AS debt_current_total,
         max(value) FILTER (WHERE concept = 'debt_current') AS debt_current,
-        max(value) FILTER (WHERE concept = 'short_term_borrowings') AS short_term_borrowings
+        max(value) FILTER (WHERE concept = 'short_term_borrowings') AS short_term_borrowings,
+        max(value) FILTER (WHERE concept = 'debt_notes') AS debt_notes
     FROM (SELECT * FROM annual UNION ALL SELECT * FROM interim)
     GROUP BY slug, period_end, basis
 ),
@@ -98,8 +100,13 @@ SELECT
     debt_current,
     coalesce(
         debt_total,
-        debt_long_term + coalesce(other_short_term, 0),
+        -- it holds its own current portion, so it is never less: a filer can use the tag for the
+        -- rest alone
+        CASE WHEN debt_long_term IS NOT NULL THEN greatest(debt_long_term, debt_current) END
+            + coalesce(other_short_term, 0),
         debt_noncurrent + coalesce(all_current, 0),
-        all_current
+        -- the notes' figure only where the balance sheet tags no long-term line: a zero or a
+        -- short-term line alone would hide the loans the notes describe
+        greatest(all_current, debt_notes)
     ) AS debt
 FROM current_debt

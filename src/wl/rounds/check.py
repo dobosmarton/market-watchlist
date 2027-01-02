@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import subprocess
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 import duckdb
@@ -32,13 +33,15 @@ from wl.store import Store
 if TYPE_CHECKING:
     from collections.abc import Callable
     from datetime import date, datetime
-    from pathlib import Path
 
     from wl.rounds.workspace import Round, Workspace
 
 type Outcome = Literal["pass", "fail", "skip"]
 type Step = Callable[[Workspace, Round, date], Result]
 
+# this public checkout, whose changes must name no private company: the owner's own files can lie
+# in another folder (WL_PRIVATE_DIR), where the names belong
+CHECKOUT = Path(__file__).resolve().parents[3]
 OUTPUT_LINES = 12  # lines shown below a failing step
 INDENT = "    "
 ANSWERED_BY = {"results": "with the results of", "day": "due by"}  # as marts.check_dates has it
@@ -225,8 +228,7 @@ def dashboard_data(workspace: Workspace, round_: Round, today: date) -> Result:
 
 
 def private_names(workspace: Workspace, _round: Round, _today: date) -> Result:
-    checkout = workspace.settings.watchlist_path.resolve().parent
-    names = names_in_changes(workspace.settings, checkout)
+    names = names_in_changes(workspace.settings, CHECKOUT)
     if names:
         return Result("fail", f"{len(names)} in the uncommitted changes", tuple(names))
     return Result("pass", "none in the uncommitted changes")

@@ -10,13 +10,14 @@ MODEL (
 -- basis. The first restated year shows as a jump of about the split's ratio between two
 -- consecutive fiscal years, around the split's date; the years before it take the ratio.
 -- A split whose jump is not found (every year already restated, or no counts) changes nothing.
+-- One after the newest annual report (marts.share_splits) is in no annual count yet, so every
+-- year takes its ratio.
 WITH fin_annual AS (SELECT * FROM marts.fin_annual),
 
+share_splits AS (SELECT * FROM marts.share_splits),
+
 limits AS (
-    SELECT
-        1.3 AS share_split_ratio,  -- a ratio at least this far from 1 changes the share count;
-                                   -- closer to 1 is a distribution (see valuation_history)
-        1.35 AS jump_tolerance     -- the count may also change by this much for other reasons
+    SELECT 1.35 AS jump_tolerance  -- the count may also change by this much for other reasons
 ),
 
 counts AS (
@@ -27,29 +28,32 @@ counts AS (
     WHERE shares_diluted > 0
 ),
 
-share_splits AS (
-    SELECT s.slug, s.date, s.ratio
-    FROM main.raw_splits AS s
-    CROSS JOIN limits AS l
-    WHERE s.ratio >= l.share_split_ratio OR s.ratio <= 1 / l.share_split_ratio
-),
-
 restated AS (
     SELECT s.slug, s.date, s.ratio, min(c.period_end) AS first_restated
     FROM share_splits AS s
     JOIN counts AS c ON c.slug = s.slug
     CROSS JOIN limits AS l
-    WHERE c.shares_diluted / c.previous
+    WHERE NOT s.after_annual_report
+        AND c.shares_diluted / c.previous
             BETWEEN s.ratio / l.jump_tolerance AND s.ratio * l.jump_tolerance
         AND c.period_end BETWEEN s.date - INTERVAL 3 YEAR AND s.date + INTERVAL 18 MONTH
     GROUP BY s.slug, s.date, s.ratio
+),
+
+-- each split with the first fiscal year whose count knows of it, none for an unreported one
+applied AS (
+    SELECT slug, ratio, first_restated FROM restated
+    UNION ALL
+    SELECT slug, ratio, NULL AS first_restated FROM share_splits WHERE after_annual_report
 )
 
 SELECT
     f.slug,
     f.period_end,
-    coalesce(product(r.ratio) FILTER (WHERE f.period_end < r.first_restated), 1.0)
-        AS basis_factor
+    coalesce(
+        product(a.ratio) FILTER (WHERE a.first_restated IS NULL OR f.period_end < a.first_restated),
+        1.0
+    ) AS basis_factor
 FROM fin_annual AS f
-LEFT JOIN restated AS r USING (slug)
+LEFT JOIN applied AS a USING (slug)
 GROUP BY f.slug, f.period_end

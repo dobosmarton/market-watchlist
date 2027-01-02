@@ -15,7 +15,9 @@ before its first annual report). Filed figures outrank typed ones wherever both 
 
 Any file can also give ``adjustments:``, a fiscal year's one-off gains inside operating profit
 (``Concept.ONE_OFF_GAINS``), which no filing tags: they apply beside the filed figures and
-come off that year's EBITDA.
+come off that year's EBITDA. And ``corrections:``, the figures of a fiscal year that its filing
+tags wrongly (a share count in the wrong unit, a line that holds something else), as the report
+itself shows them: the only typed figures that outrank filed ones (``marts.fin_annual_long``).
 """
 
 from __future__ import annotations
@@ -39,8 +41,11 @@ if TYPE_CHECKING:
 
 SOURCE = "manual"
 INTERIM = "interim"  # the form of a typed interim period's facts
+CORRECTION = "correction"  # the form of typed figures that beat the filed ones
 _SCALE = {"units": 1.0, "thousands": 1e3, "millions": 1e6}
-_SHARE_CONCEPTS = frozenset({Concept.SHARES_DILUTED})
+_SHARE_CONCEPTS = frozenset({Concept.SHARES_DILUTED, Concept.SHARES_BASIC})
+# the concept whose filed line a correction replaces, where it is not the figure's own
+_CORRECTED = {Concept.CAPEX: Concept.CAPEX_TOTAL}
 _MONTHS_PER_YEAR = 12
 # the fields of a typed period that are not figures; every other field is a concept
 _NOT_FIGURES = frozenset({"period_end", "source_url", "months", "note"})
@@ -71,14 +76,12 @@ class _FiscalYear(_Entry):
         return SOURCE
 
 
-class _Figures(_Entry):
-    """A period's figures; the keys are the concept names from ``concepts.py``."""
+class _OptionalFigures(_Entry):
+    """Figures a report may leave out; the keys are the concept names from ``concepts.py``."""
 
-    revenue: float
     op_income: float | None = None
-    net_income: float  # attributable to owners of the parent
     cfo: float | None = None
-    capex: float | None = None
+    capex: float | None = None  # property, plant and equipment, software and other intangibles
     dna: float | None = None
     cash: float | None = None
     short_term_investments: float | None = None  # deposits and securities outside cash
@@ -90,6 +93,13 @@ class _Figures(_Entry):
     share_based_pay: float | None = None  # the cash flow statement's add-back
     equity: float | None = None  # total, non-controlling interests included
     total_assets: float | None = None
+
+
+class _Figures(_OptionalFigures):
+    """A whole period's figures, which always give its revenue and its profit."""
+
+    revenue: float
+    net_income: float  # attributable to owners of the parent
 
 
 class _Year(_Figures, _FiscalYear):
@@ -124,7 +134,21 @@ class _Adjustment(_FiscalYear):
     note: str = Field(min_length=1)
 
 
-type _Period = _Year | _Interim | _Adjustment
+class _Correction(_OptionalFigures, _FiscalYear):
+    """Figures of a fiscal year that its filing tags wrongly, as the report shows them."""
+
+    revenue: float | None = None
+    net_income: float | None = None
+    shares_diluted: float | None = None
+    shares_basic: float | None = None
+    note: str = Field(min_length=1)
+
+    @property
+    def form(self) -> str:
+        return CORRECTION
+
+
+type _Period = _Year | _Interim | _Adjustment | _Correction
 
 
 class _Report(BaseModel):
@@ -136,11 +160,12 @@ class _Report(BaseModel):
     years: tuple[_Year, ...] = ()
     interim: tuple[_Interim, ...] = ()
     adjustments: tuple[_Adjustment, ...] = ()
+    corrections: tuple[_Correction, ...] = ()
 
     @model_validator(mode="after")
     def _not_empty(self) -> Self:
-        if not (self.years or self.interim or self.adjustments):
-            msg = "the file gives no years, interim periods or adjustments"
+        if not (self.years or self.interim or self.adjustments or self.corrections):
+            msg = "the file gives no years, interim periods, adjustments or corrections"
             raise ValueError(msg)
         return self
 
@@ -189,7 +214,9 @@ def parse_report(company: Company, path: Path) -> list[Fact]:
         msg = f"{path}: {exc}"
         raise ProviderError(msg) from exc
     _check(company, report, path)
-    periods: tuple[_Period, ...] = (*report.years, *report.interim, *report.adjustments)
+    periods: tuple[_Period, ...] = (
+        *report.years, *report.interim, *report.adjustments, *report.corrections,
+    )  # fmt: skip
     return [fact for period in periods for fact in _facts(company, report, period, path)]
 
 
@@ -197,7 +224,9 @@ def _check(company: Company, report: _Report, path: Path) -> None:
     if report.currency != company.reporting_ccy:
         msg = f"{path}: currency {report.currency} is not reporting_ccy {company.reporting_ccy}"
         raise ProviderError(msg)
-    fiscal_years: tuple[_FiscalYear, ...] = (*report.years, *report.adjustments)
+    fiscal_years: tuple[_FiscalYear, ...] = (
+        *report.years, *report.adjustments, *report.corrections,
+    )  # fmt: skip
     for entry in fiscal_years:
         if entry.period_end.month != company.fiscal_year_end_month:
             msg = (
@@ -243,6 +272,8 @@ def _facts(company: Company, report: _Report, period: _Period, path: Path) -> li
     facts: list[Fact] = []
     for name, value in values.items():
         concept = Concept(name)
+        if period.form == CORRECTION:
+            concept = _CORRECTED.get(concept, concept)
         unit, scale = _unit(report, concept)
         facts.append(
             Fact(

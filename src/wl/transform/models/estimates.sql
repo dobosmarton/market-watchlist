@@ -10,18 +10,29 @@ MODEL (
 -- the newest snapshot at least `revision_days` older (revision_since). Yahoo's labels roll
 -- at each period end, so two snapshots are compared only when they describe the same
 -- period, told by their year_ago figure. +1y's year_ago is that day's 0y estimate and moves
--- with it, so for +1y the 0y row's year_ago tells the fiscal year instead.
+-- with it, so for +1y the 0y row's year_ago tells the fiscal year instead. Where Yahoo gives
+-- none, or zero (no revenue yet), which tells no two periods apart, the other measure's does.
 -- Never read by the decision score.
 WITH limits AS (
     SELECT 30 AS revision_days
 ),
+year_ago_figures AS (
+    SELECT
+        slug, as_of, period,
+        max(year_ago) FILTER (WHERE measure = 'eps' AND year_ago <> 0) AS eps,
+        max(year_ago) FILTER (WHERE measure = 'revenue' AND year_ago <> 0) AS revenue
+    FROM main.raw_estimates
+    GROUP BY slug, as_of, period
+),
 keyed AS (
     SELECT
         e.*,
-        CASE WHEN e.period = '+1y' THEN y.year_ago ELSE e.year_ago END AS period_key
+        CASE WHEN e.measure = 'eps' THEN coalesce(y.eps, y.revenue)
+             ELSE coalesce(y.revenue, y.eps) END AS period_key
     FROM main.raw_estimates AS e
-    LEFT JOIN main.raw_estimates AS y
-        ON y.slug = e.slug AND y.measure = e.measure AND y.as_of = e.as_of AND y.period = '0y'
+    LEFT JOIN year_ago_figures AS y
+        ON y.slug = e.slug AND y.as_of = e.as_of
+        AND y.period = CASE WHEN e.period = '+1y' THEN '0y' ELSE e.period END
 ),
 newest AS (
     SELECT slug, max(as_of) AS as_of FROM main.raw_estimates GROUP BY slug

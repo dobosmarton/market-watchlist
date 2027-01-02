@@ -17,6 +17,8 @@ from wl.store import Store
 from .conftest import ROUND, put, watchlist_yaml
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from wl.rounds.workspace import Round, Workspace
 
 NOW = datetime(2030, 3, 15, 18, 30, tzinfo=UTC)
@@ -34,29 +36,31 @@ def verdict(given: str) -> str:
 
 
 @pytest.fixture
-def checkout(workspace: Workspace) -> Workspace:
-    """Make the folder with the watchlist a git checkout with one commit."""
-    root = workspace.settings.watchlist_path.parent
-    put(root / ".gitignore", "*\n!.gitignore\n!notes.md\n")
+def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Put a git checkout with one commit in this one's place, apart from the owner's files."""
+    root = tmp_path / "checkout"
+    monkeypatch.setattr(steps, "CHECKOUT", root)
+    put(root / "README.md", "A watchlist.\n")
     author = ("-c", "user.name=Test", "-c", "user.email=test@example.com")
     for command in (("init", "-q"), ("add", "."), (*author, "commit", "-qm", "Start")):
         subprocess.run(["git", *command], cwd=root, check=True)  # noqa: S603, S607
-    return workspace
+    return root
 
 
 # ---------------------------------------------------------------- the whole check
-@pytest.mark.usefixtures("noted_file")
-def test_a_passing_check_is_recorded(checkout: Workspace, round_: Round) -> None:
-    with Store.open(checkout.settings) as store:
+@pytest.mark.usefixtures("noted_file", "checkout")
+def test_a_passing_check_is_recorded(workspace: Workspace, round_: Round) -> None:
+    with Store.open(workspace.settings) as store:
         store.query("DELETE FROM raw_checks")  # the example's are long past their day by the round
-    lines = steps.check(checkout, round_, NOW).lines()
+    lines = steps.check(workspace, round_, NOW).lines()
     assert [line.split()[0] for line in lines] == ["pass"] * 5 + ["skip"] + ["pass"] * 2
     assert passes_of(round_) == (Pass(NOW, skipped=("verdicts",)),)
 
 
 def test_an_error_in_a_step_is_its_fail_and_no_pass_is_recorded(
-    workspace: Workspace, round_: Round
+    workspace: Workspace, round_: Round, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(steps, "CHECKOUT", tmp_path)
     report = steps.check(workspace, round_, NOW)  # no store and no git checkout
     assert report.results["dashboard data"].outcome == "fail"
     assert report.results["private names"].summary == "CalledProcessError"
@@ -162,7 +166,9 @@ def test_the_dashboard_step_counts_what_changed_since_the_last_round(
     )
 
 
-def test_a_private_name_in_a_change_fails(checkout: Workspace, round_: Round) -> None:
-    put(checkout.settings.watchlist_path.parent / "notes.md", "We looked at Widget AG.\n")
-    result = steps.private_names(checkout, round_, ROUND)
+def test_a_private_name_in_a_change_fails(
+    workspace: Workspace, round_: Round, checkout: Path
+) -> None:
+    put(checkout / "notes.md", "We looked at Widget AG.\n")
+    result = steps.private_names(workspace, round_, ROUND)
     assert (result.outcome, "widget ag" in result.output) == ("fail", True)

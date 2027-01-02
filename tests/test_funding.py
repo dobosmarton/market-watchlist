@@ -101,6 +101,16 @@ def test_filed_interim_figures_give_the_trailing_burn(listed: Store) -> None:
     assert row["runway_years"] == pytest.approx(2.5)  # 600m over 240m
 
 
+def test_a_quarter_without_sales_still_gives_the_trailing_burn(listed: Store) -> None:
+    filed = [f for tag in (OPERATING, CASH_FLOW, CAPEX) for f in first_halves(tag, *HALVES[tag])]
+    # a fiscal year with sales, then a half year that tags none
+    listed.replace_facts("acme", [*burning_year(revenue=3e7), *filed])
+
+    row = funding(listed)
+
+    assert (row["basis"], row["period_end"], row["cash_burn"]) == ("ttm", H1_2025[1], 2.4e8)
+
+
 def test_a_trailing_cash_flow_never_meets_the_fiscal_years_operating_loss(
     listed: Store,
 ) -> None:

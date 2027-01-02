@@ -75,7 +75,8 @@
   always win and the two never mix for one company. Yahoo's figures never reach the decision
   score: `peer_valuation`'s fallback takes such a company's fiscal year.
 - Analysts' estimates (`raw_estimates`, a snapshot per fetch day, and `raw_surprises`;
-  `Job.ESTIMATES`) and US short interest (`raw_short_interest`, per settlement; `Job.SHORTS`)
+  `Job.ESTIMATES`) and US short interest (`raw_short_interest`, per settlement, with the
+  day it was first read, which a later fetch keeps; `Job.SHORTS`)
   come from Yahoo and feed only `marts.signals` (through `marts.estimates`, `marts.surprises`
   and `marts.short_interest`) and the data brief, never the decision score. A revision is our
   own difference between two snapshots of one period: Yahoo's labels (`0q`, `0y` ...) roll at
@@ -119,10 +120,21 @@
   `marts.latest_verdict_changes`, for the signals, the `score` tool and the dashboard. A
   challenge never changes a score. The peers a median is taken over are `marts.peers_compared`,
   read by `peer_valuation` and `peer_sensitivity` alike.
+- Where several reports give a figure, the newest filing's counts, whatever its tag; a concept's
+  tag order only decides within one filing (`fin_annual_long`, `interim_facts`,
+  `balance_sheet`). `corrections:` in `financials/<slug>.yaml` (form `correction`) are the only
+  typed figures that beat filed ones, for lines a filing tags wrongly.
+- Capex is the cash paid for property, plant and equipment, software and other intangibles,
+  worked out once, in `marts.capital_spending`, from the lines of one report: its parts where
+  it gives them, else its combined line or property alone, whichever is larger. Never add up
+  lines of two reports. `fin_annual` and `interim_facts` read it.
+- A split's effect on share counts is decided in `marts.share_splits` (is it in a report yet?),
+  which `share_basis` and `fin_ttm` read; never compare split dates elsewhere.
 - A company's cash, short-term investments and debt are worked out once, in
   `marts.balance_sheet` (annual report dates and interim period ends); `fin_annual` and
   `fin_ttm` read it, never their own formula. Net debt takes off cash and short-term
-  investments, for our companies and for peers alike.
+  investments, for our companies and for peers alike. What the notes say a loan comes to
+  (concept `debt_notes`) counts only as a last resort.
 - A market cap counts `fin_ttm.market_cap_shares`: the newest weighted basic shares (they hold
   pre-funded warrants), raised to a newer cover page's count when that is larger. Never the
   diluted count, whose convertible-note shares the EV already counts as debt. The cover count

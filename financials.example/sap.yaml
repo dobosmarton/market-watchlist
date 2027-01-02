@@ -10,7 +10,8 @@
 # Per year: period_end (its month must match fiscal_year_end_month), source_url, and the
 # figures. revenue and net_income are required; leave out what the report does not give.
 #   net_income      profit attributable to owners of the parent
-#   capex           purchases of property, plant and equipment (and intangibles, if combined)
+#   capex           cash paid for property, plant and equipment, software and other
+#                   intangible assets
 #   dna             depreciation and amortisation from the cash flow statement
 #   short_term_investments  deposits and securities held as cash outside cash and
 #                   equivalents (current only); net debt takes them off as it does cash
@@ -52,6 +53,17 @@
 #       source_url: <the annual report>
 #       one_off_gains: 120
 #       note: gain on the sale of a subsidiary, in other operating income (note 7)
+#
+# Optional, for an `sec` or `esef` company: `corrections:`, a fiscal year's figures that its
+# filing tags wrongly (a count in the wrong unit, a line that holds something else), as the
+# report itself shows them. They are the only typed figures that beat the filed ones, so
+# give only what is wrong. Per entry: period_end, source_url, a note saying what is wrong, and
+# any figure of a year, or shares_basic (the weighted basic count). A file may give only these.
+#   corrections:
+#     - period_end: 2025-12-31
+#       source_url: <the annual report>
+#       capex: 739
+#       note: the filing's line holds the additions to assets, not the cash paid (p. 210)
 #
 # Example: SAP SE, fiscal 2025, as filed in its annual report on Form 20-F.
 currency: EUR

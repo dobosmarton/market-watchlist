@@ -12,6 +12,7 @@ MODEL (
 -- from the filing that gives the year's operating income. It also leaves out one-off gains
 -- typed under `adjustments:` in financials/<slug>.yaml (one_off_gains), which no filing tags.
 -- Gross profit is the filed line, else revenue less the cost of revenue.
+-- Capital spending (capex) is marts.capital_spending's.
 WITH fin_annual_long AS (SELECT * FROM marts.fin_annual_long),
 
 revenue_years AS (
@@ -46,7 +47,7 @@ wide AS (
         max(CASE WHEN l.concept = 'interest_expense' THEN l.value END) AS interest_expense,
         max(CASE WHEN l.concept = 'cfo' THEN l.value END) AS cfo,
         max(CASE WHEN l.concept = 'share_based_pay' THEN l.value END) AS share_based_pay,
-        max(CASE WHEN l.concept = 'capex' THEN l.value END) AS capex,
+        any_value(s.capex) AS capex,
         max(CASE WHEN l.concept = 'dna' THEN l.value END) AS dna_reported,
         max(CASE WHEN l.concept = 'dep_ppe' THEN l.value END) AS dep_ppe,
         max(CASE WHEN l.concept = 'dep_rou' THEN l.value END) AS dep_rou,
@@ -79,6 +80,8 @@ wide AS (
     LEFT JOIN fin_annual_long AS l ON l.slug = y.slug AND l.period_end = y.period_end
     LEFT JOIN marts.balance_sheet AS b
         ON b.slug = y.slug AND b.period_end = y.period_end AND b.basis = 'annual'
+    LEFT JOIN marts.capital_spending AS s
+        ON s.slug = y.slug AND s.period_end = y.period_end AND s.basis = 'annual'
     GROUP BY ALL
 ),
 summed AS (

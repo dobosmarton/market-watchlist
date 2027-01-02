@@ -236,10 +236,24 @@ def test_the_short_interest_signals_say_how_much_and_since_when(listed: Store) -
     assert short_signals(listed) == [
         ("short_interest_high", "price", SETTLED,
          "12.4% of the float sold short on 30 Nov 2026, 4.2 days to cover", True),
-        ("short_interest_jump", "price", SETTLED,
+        ("short_interest_jump", "price", datetime.now(UTC).date(),  # the day we first read it
          "Shares sold short +33% between 13 Nov 2026 and 30 Nov 2026, to 12.4% of the float",
          False),
     ]  # fmt: skip
+
+
+def test_fetching_a_settlement_again_keeps_the_day_it_was_first_read(listed: Store) -> None:
+    listed.upsert_short_interest([settlement(SETTLED, 12e6)])
+    listed.query("UPDATE raw_short_interest SET first_seen = DATE '2026-12-11'")
+    listed.upsert_short_interest([settlement(SETTLED, 12.5e6)])
+    (row,) = listed.query("SELECT shares_short, first_seen FROM short_interest")
+    assert tuple(row.values()) == (12.5e6, date(2026, 12, 11))
+
+
+def test_a_count_ten_times_the_one_before_is_a_fault_in_the_source(listed: Store) -> None:
+    listed.upsert_short_interest([settlement(MID_MONTH, 1e3), settlement(SETTLED, 12e6)])
+    (row,) = listed.query("SELECT prior_shares_short, change_pct FROM short_interest")
+    assert tuple(row.values()) == (1e3, None)
 
 
 def test_a_settlement_without_days_to_cover_still_has_a_title(listed: Store) -> None:

@@ -404,6 +404,20 @@ def test_peers_with_reported_figures_are_compared_with_the_companys_report(
     assert reasons(loaded)["peers"].endswith("(24.0, from their annual reports).")
 
 
+def test_the_company_counts_todays_shares_against_its_peers(loaded: Store, tmp_path: Path) -> None:
+    # 20m shares issued since the annual report, as the newest cover page counts them
+    cover = us_fact(
+        "EntityCommonStockSharesOutstanding", 1.2e8, start=None, end=date(2025, 7, 25),
+        unit="shares",
+    ).model_copy(update={"taxonomy": "dei", "form": "10-Q"})  # fmt: skip
+    loaded.replace_facts("acme", [*acme_facts(), cover])
+    with_industry(loaded, tmp_path, peers=reported_peers(60.0, 50.0, 40.0))
+    with_peers(loaded, 5.0, 5.0, 5.0)
+
+    # 50 x 120m shares + 500m of net debt over the fiscal year's 300m
+    assert compared(loaded)["reported"] == pytest.approx(6.5e9 / 3e8)
+
+
 def test_equity_accounted_stakes_come_off_a_peers_enterprise_value(
     loaded: Store, tmp_path: Path
 ) -> None:

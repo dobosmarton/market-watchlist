@@ -108,6 +108,10 @@ and no filing tags them. Type them under `adjustments:` in `financials/<slug>.ya
 may give only these), with a note on what each is; that year's EBITDA leaves them out, as
 the peers' typed figures do.
 
+A filing can tag a line wrongly: a share count a thousand times too high, or additions to
+assets where the cash paid belongs. Type what the report itself shows under `corrections:`,
+with a note on what is wrong. These are the only typed figures that beat the filed ones.
+
 ### Where your files live
 
 `watchlist.yaml`, `trades.yaml`, `selection.yaml` and the folders `financials/`, `research/`,
@@ -309,7 +313,8 @@ What feeds it:
 - **Funding** (the `funding` table): a company burns cash when it makes an operating loss
   and cash goes out of its operations over the same period. The burn is capex less
   operating cash flow, over the trailing twelve months where filed interim reports give
-  all three figures, else the latest fiscal year; the runway is the cash and short-term
+  all three figures, else the latest fiscal year (capex is the cash paid for property, plant
+  and equipment, software and other intangibles); the runway is the cash and short-term
   investments of the newest filed balance sheet over a year's burn. Two years scores 0,
   each year less counts a point against (down to -2), each year more a point for, up to
   +1: a long runway is no reason to buy. A bank has no funding
@@ -329,9 +334,9 @@ What feeds it:
   its annual report. Once three peers in an industry have one, the industry is compared on
   reported figures (today's market cap over the reported year; equity-accounted stakes
   and short-term investments, when typed, come off the enterprise value as ours do, and
-  typed one-off gains off the EBITDA), the company on its own latest annual report,
-  or on its trailing filings when no annual report gives today's share count, as after a
-  spin-off. Until then the comparison on trailing figures counts only where the company's
+  typed one-off gains off the EBITDA), the company likewise: today's market cap over its own
+  latest annual report, or over its trailing filings when it has no annual report with the
+  figures, as after a spin-off. Until then the comparison on trailing figures counts only where the company's
   trailing multiple is within 25% of its own report (`peer_valuation.trusted`). With too few
   usable peers the aggregated industry average stands in at half strength. The part counts
   on a log scale, a point for each 1.25 times: 0.8 times the median is +1 and 1.25 times
@@ -613,18 +618,22 @@ years. Where the figures misread a company, `strategy:` in its entry overrides t
 the consensus before it in `raw_surprises`. The `estimates` view shows the newest snapshot
 and its revision against the newest snapshot a month or more older. Yahoo's labels move on at
 each period end, so two snapshots count as the same period only when their year-ago figures
-agree. A revision therefore needs a month of daily snapshots, and there is none across a
+agree (the other measure's, where a company had no revenue a year ago or Yahoo gives no
+figure). A revision therefore needs a month of daily snapshots, and there is none across a
 roll. The `surprises` view dates each quarter by its results day from the calendar. A listing
 without estimates, such as a fund, is skipped. `wl refresh shorts` stores the short interest
 of US listings per settlement date in `raw_short_interest`: the shares sold short, their share
 of the float and the days to cover, plus the share count of the month before. Other listings
 publish none and are skipped. The `short_interest` view gives each company's newest settlement
-and its change since the one before. In `signals`, category `estimates` has `results_beat` and
+and its change since the one before, with the day it was first read (`first_seen`); a count over
+ten times the one before, or under a tenth of it, is a fault in the source and gives no change.
+In `signals`, category `estimates` has `results_beat` and
 `results_miss` for a quarter 5% or more above or below the consensus, and `estimates_cut` and
 `estimates_raised` (standing) when this fiscal year's revenue or EPS consensus moved 5% in a
 month with three or more analysts. Category `price` gains `short_interest_high` (standing) at
 10% of the float and `short_interest_jump` when 25% more shares are sold short than at the
-settlement before, once 5% of the float is.
+settlement before, once 5% of the float is; the jump is dated by the day it was first read, as
+a settlement comes out a week or two late.
 
 **Signals.** Ask "what's new in my watchlist?" and Claude starts from `signals`: one row per
 thing worth a look, computed from the stored data whenever the marts build.
@@ -650,12 +659,13 @@ thing worth a look, computed from the stored data whenever the marts build.
 - insider: every open-market buy, and one person's open-market sales in a month once they
   reach €250k (US Form 4s, saying whether a 10b5-1 plan made them, and German directors'
   dealings from BaFin); `insider_cluster` when two or more insiders buy in the open market,
-  each buy within 90 days of the one before; Oslo and Nasdaq Nordic insider notices,
+  each buy within 90 days of the one before; a trade that a fund and the person behind it
+  both report counts once; Oslo and Nasdaq Nordic insider notices,
   without amounts;
 - filing: each 8-K with its items named (results, officer change, deal ...), a new 10-K, 10-Q,
   20-F or 40-F, 13D/13G filings by holders of 5% or more, and `offering` for a registration
   of new securities (S-1, F-1), a shelf to sell from later (S-3, F-3) or the prospectus of an
-  offering under way (424B1, 424B4, 424B5); for Oslo and Nasdaq Nordic
+  offering under way (424B1, 424B4, 424B5; not a bank's, which sells notes all the time); for Oslo and Nasdaq Nordic
   listings, inside information, financial reports, major-shareholding notices and other
   announcements (not invitations, buy-back reports or share counts). Each links its source;
 - calendar: results days and ex-dividend and dividend dates from Yahoo Finance. `signals`
@@ -1000,7 +1010,13 @@ and the price providers. What remains worth knowing:
   Filers tag borrowings at different levels (all borrowings, long-term debt with its current
   portion, or non-current and current parts, with short-term borrowings and commercial paper
   sometimes inside a total and sometimes beside it); `marts.balance_sheet` counts each
-  borrowing once, and only there.
+  borrowing once, and only there. What the notes say a loan comes to counts only where the
+  balance sheet names no more, since it can hold interest still to be paid.
+- **Restated figures**: where several reports give a year's figure, the newest report's counts,
+  whatever tag it uses.
+- **Splits**: a split since the newest report multiplies the share count the market cap uses from
+  its first day, and one since the newest annual report every fiscal year's count
+  (`share_splits`), until a report restates them.
 - **Short-term investments** (deposits and securities held as cash outside cash and
   equivalents) come off net debt as cash does, so a company holding most of its money in
   them does not look dearer than one holding cash. A filer's own line counts (the largest,
@@ -1037,7 +1053,8 @@ and the price providers. What remains worth knowing:
   funding part and the industry readings still count.
 - **Insider trades**: the first `refresh insiders` fetches a year of Form 4s, one request
   each at most ten a second (about two minutes for 300); later runs fetch only new ones. An
-  amended Form 4 (4/A) replaces the original's lines for the same person and day. Most US
+  amended Form 4 (4/A) replaces the original's lines for the same person, day and kind of
+  trade; the kinds it does not mention stay. Most US
   insider sales run under 10b5-1 plans set up months ahead, so they say less than a buy.
   Values in EUR use the latest ECB rate, not the one on the trade date.
 - **European insiders and announcements**: BaFin reports a money volume, not a share count, so

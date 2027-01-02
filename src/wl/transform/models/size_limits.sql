@@ -21,7 +21,10 @@ capital AS (
 ),
 
 small_bets AS (
-    SELECT count(*) AS small_bets, coalesce(sum(cost_eur), 0) AS cost_eur
+    SELECT
+        count(*) AS small_bets,
+        -- unknown, not smaller, when the cost of one is
+        CASE WHEN count(cost_eur) = count(*) THEN coalesce(sum(cost_eur), 0) END AS cost_eur
     FROM marts.positions
     WHERE bet = 'small bet'
 )

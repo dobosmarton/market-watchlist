@@ -303,9 +303,9 @@ def test_typed_interim_periods_become_year_to_date_facts(tmp_path: Path) -> None
         for f in facts
         if f.period_end == date(2025, 6, 30)
     ] == [
+        ("cash", None, 6e8, "H1", "interim"),
         ("revenue", date(2025, 1, 1), 1.5e9, "H1", "interim"),
         ("net_income", date(2025, 1, 1), 8e7, "H1", "interim"),
-        ("cash", None, 6e8, "H1", "interim"),
     ]
 
 
@@ -345,12 +345,34 @@ def test_typed_adjustments_become_fiscal_year_facts(tmp_path: Path) -> None:
     )
 
 
+CORRECTIONS_ONLY = """
+currency: USD
+money_unit: millions
+shares_unit: thousands
+corrections:
+  - period_end: 2024-12-31
+    source_url: https://example.com/acme-2024.pdf
+    capex: 90
+    shares_basic: 54677
+    note: the filing tags additions to assets, and the share count in thousands
+"""
+
+
+def test_typed_corrections_replace_the_filed_line_they_correct(tmp_path: Path) -> None:
+    facts = _manual(tmp_path, CORRECTIONS_ONLY).fetch(make_company())
+
+    assert [(fact.tag, fact.value, fact.unit, fact.form) for fact in facts] == [
+        ("capex_total", 9e7, "USD", "correction"),
+        ("shares_basic", 54_677_000, "shares", "correction"),
+    ]
+
+
 @pytest.mark.parametrize(
     ("text", "message"),
     [
         (ADJUSTMENTS_ONLY.replace("2024-12-31", "2024-06-30"), "fiscal_year_end_month"),
         (ADJUSTMENTS_ONLY.replace("    note: gain on the sale", "    # gain on the sale"), "note"),
-        (ADJUSTMENTS_ONLY.replace(ACME_ADJUSTMENTS, "\n"), "no years, interim periods or adjust"),
+        (ADJUSTMENTS_ONLY.replace(ACME_ADJUSTMENTS, "\n"), "no years, interim periods, adjust"),
     ],
     ids=["outside the fiscal year end month", "without a note", "nothing typed"],
 )

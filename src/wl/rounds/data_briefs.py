@@ -193,8 +193,8 @@ def brief_of(company: Company, start: Start, until: date, facts: Facts) -> Brief
 
 def _held_line(position: Fields) -> str:
     return (
-        f"- HELD: the owner has held shares since {position['opened']}; they are "
-        f"{fixed(optional_number(position, 'gain_pct'), 1)}% against their cost at the snapshot "
+        f"- HELD: the owner has held shares since {position['opened']}; at the latest "
+        f"close they are {fixed(optional_number(position, 'gain_pct'), 1)}% against their cost "
         f"({fixed(optional_number(position, 'gain_eur_pct'), 1)}% in EUR)."
     )
 
@@ -242,7 +242,7 @@ def _price_lines(company: Company, facts: Facts) -> list[str]:
         return fixed(optional_number(row, key), digits)
 
     v, p = facts.valuation, facts.price
-    market_cap = (optional_number(v, "market_cap_eur") or 0) / BILLION
+    market_cap = optional_number(v, "market_cap_eur")
     return [
         (
             f"- 52-week range: {of(v, 'wk52_low', 2)} to {of(v, 'wk52_high', 2)} "
@@ -254,7 +254,10 @@ def _price_lines(company: Company, facts: Facts) -> list[str]:
             f"- Versus averages: {of(p, 'vs_sma50_pct')}% from the 50-day, "
             f"{of(p, 'vs_sma200_pct')}% from the 200-day."
         ),
-        f"- Market cap (diluted shares x price): {fixed(market_cap)} bn EUR.",
+        (
+            "- Market cap (basic shares, or a newer cover page's count, x price): "
+            f"{fixed(None if market_cap is None else market_cap / BILLION)} bn EUR."
+        ),
         (
             f"- Ratios ({v['basis']} basis, financials to {v['fin_period_end']}): P/E "
             f"{of(v, 'pe_ttm')}, EV/EBITDA {of(v, 'ev_ebitda')}, FCF yield "

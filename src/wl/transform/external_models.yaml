@@ -63,6 +63,7 @@
     days_to_cover: DOUBLE
     source: VARCHAR
     fetched_at: TIMESTAMP
+    first_seen: DATE
 - name: main.raw_facts
   columns:
     slug: VARCHAR

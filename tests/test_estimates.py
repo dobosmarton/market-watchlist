@@ -306,6 +306,25 @@ def test_no_revision_across_a_period_roll(listed: Store) -> None:
     assert (latest(listed)["revision_since"], latest(listed)["revision_pct"]) == (None, None)
 
 
+@pytest.mark.parametrize("year_ago", [None, 0.0], ids=["none given", "no revenue yet"])
+def test_earnings_tell_the_period_where_last_years_revenue_cannot(
+    listed: Store, year_ago: float | None
+) -> None:
+    month_ago = TODAY - timedelta(days=30)
+    rolled = {TODAY: -2.0, month_ago: -3.0}  # last year's loss per share: a year has passed
+    store_estimates(
+        listed,
+        *(estimate(day, 1.0, measure="eps", year_ago=eps) for day, eps in rolled.items()),
+        estimate(month_ago, 2.0e6, year_ago=year_ago),
+        estimate(TODAY, 2.2e6, year_ago=year_ago),
+        estimate(month_ago, 1.0e6, period="0q", year_ago=year_ago),
+        estimate(TODAY, 1.1e6, period="0q", year_ago=year_ago),
+        *(estimate(day, 1.0, measure="eps", period="0q", year_ago=-0.5) for day in rolled),
+    )
+    assert latest(listed)["revision_pct"] is None
+    assert latest(listed, period="0q")["revision_pct"] == pytest.approx(10.0)
+
+
 def test_next_years_estimate_is_compared_while_this_year_has_not_rolled(listed: Store) -> None:
     # next year's year-ago figure is that day's estimate for this year, so it moves with it
     month_ago = TODAY - timedelta(days=30)

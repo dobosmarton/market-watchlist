@@ -126,7 +126,7 @@ correlation AS (
         source, horizon, part, scale_version, benchmark,
         avg(ic) AS mean_ic,
         count(ic) AS months,
-        100.0 * avg(CASE WHEN ic > 0 THEN 1 ELSE 0 END) FILTER (WHERE ic IS NOT NULL)
+        100.0 * avg(CASE WHEN ic > 1e-9 THEN 1 ELSE 0 END) FILTER (WHERE ic IS NOT NULL)
             AS positive_months_pct
     FROM monthly
     GROUP BY source, horizon, part, scale_version, benchmark

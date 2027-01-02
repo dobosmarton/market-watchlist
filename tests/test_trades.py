@@ -10,6 +10,7 @@ import yaml
 from mcp import Client
 
 from wl import live, pipeline, trades_file, watchlist_file
+from wl.config import RetiredCompany, Watchlist
 from wl.mcp_server import (
     SignalFilter,
     build_server,
@@ -28,7 +29,6 @@ from wl.store import Store
 if TYPE_CHECKING:
     from mcp.types import CallToolResult
 
-    from wl.config import Watchlist
     from wl.settings import Settings
     from wl.store import Row
 
@@ -257,6 +257,59 @@ def test_a_trade_before_the_stored_rates_has_no_eur_cost(
     hold(loaded, watchlist, entry("a", "2026-10-20", "buy", 1, 44))
     held = position(loaded)
     assert (held["cost"], held["cost_eur"], held["gain_eur"]) == (44.0, None, None)
+
+
+def test_one_buy_without_a_rate_leaves_the_whole_eur_cost_unknown(
+    loaded: Store, watchlist: Watchlist
+) -> None:
+    hold(
+        loaded, watchlist,
+        entry("a", "2019-01-02", "buy", 1, 40), entry("b", "2026-10-27", "buy", 1, 44),
+    )  # fmt: skip
+    first, both = loaded.query("SELECT cost_basis, cost_basis_eur FROM trades ORDER BY seq")
+    assert (first["cost_basis_eur"], both["cost_basis"], both["cost_basis_eur"]) == (None, 84, None)
+
+
+def test_one_sell_without_a_eur_result_leaves_the_realised_total_unknown(
+    loaded: Store, watchlist: Watchlist
+) -> None:
+    hold(
+        loaded, watchlist,
+        entry("a", "2019-01-02", "buy", 2, 40), entry("b", "2019-01-03", "sell", 2, 50),
+        entry("c", "2026-10-27", "buy", 2, 44), entry("d", "2026-10-27", "sell", 1, 55),
+    )  # fmt: skip
+    held = position(loaded)
+    assert (held["realised"], held["realised_eur"]) == (31.0, None)
+    assert cast("Row", positions_of(loaded, TODAY)["total_eur"])["realised_eur"] is None
+
+
+def test_the_eur_total_is_unknown_when_one_holdings_cost_is(
+    loaded: Store, watchlist: Watchlist
+) -> None:
+    hold(
+        loaded, watchlist,
+        entry("a", "2019-01-02", "buy", 1, 40),
+        entry("b", "2026-10-27", "buy", 1, 10, slug="euro-co"),
+    )  # fmt: skip
+    total = cast("Row", positions_of(loaded, TODAY)["total_eur"])
+    assert (total["cost_eur"], total["gain_eur"], total["gain_eur_pct"]) == (None, None, None)
+
+
+def test_a_retired_companys_trades_stay_in_the_ledger(loaded: Store, watchlist: Watchlist) -> None:
+    hold(
+        loaded, watchlist,
+        entry("a", "2026-10-27", "buy", 1, 40), entry("b", "2026-10-28", "sell", 1, 44),
+    )  # fmt: skip
+    acme = watchlist.get("acme")
+    retired = RetiredCompany(
+        **acme.model_dump(), retired_on=date(2026, 11, 2), reason="Sold",
+    )  # fmt: skip
+    others = tuple(c for c in watchlist.companies if c.slug != "acme")
+    loaded.sync_watchlist(Watchlist(companies=others, retired=(retired,)))
+    rows = loaded.query("SELECT name, side, realised FROM trades ORDER BY seq")
+    assert [tuple(row.values()) for row in rows] == [
+        (acme.name, "buy", None), (acme.name, "sell", 4.0),
+    ]  # fmt: skip
 
 
 def test_removing_a_company_drops_its_trades(loaded: Store, watchlist: Watchlist) -> None:

@@ -93,21 +93,23 @@ d AS (SELECT * FROM marts.dilution CROSS JOIN limits),
 buys AS (
     SELECT
         slug, person, role, id, max(trade_date) AS date, sum(shares) AS shares,
-        sum(value) / sum(shares) AS avg_price, any_value(ccy) AS ccy,
+        sum(value) / sum(shares) FILTER (WHERE value IS NOT NULL) AS avg_price,
+        any_value(ccy) AS ccy,
         sum(value_eur) AS value_eur, any_value(url) AS url, any_value(source) AS source
     FROM insider_trades
-    WHERE code = 'P' AND NOT derivative
+    WHERE code = 'P' AND NOT derivative AND NOT joint
     GROUP BY slug, person, role, id
 ),
 -- open-market sales, one row per person and calendar month
 sales AS (
     SELECT
-        slug, person, role, date_trunc('month', trade_date) AS month, max(trade_date) AS date,
+        slug, person, arg_max(role, trade_date) AS role,
+        date_trunc('month', trade_date) AS month, max(trade_date) AS date,
         sum(shares) AS shares, sum(value_eur) AS value_eur, bool_and(planned) AS planned,
         arg_max(url, trade_date) AS url, any_value(source) AS source
     FROM insider_trades
-    WHERE code = 'S' AND NOT derivative
-    GROUP BY slug, person, role, month
+    WHERE code = 'S' AND NOT derivative AND NOT joint
+    GROUP BY slug, person, month
 ),
 insiders AS (
     SELECT
@@ -153,13 +155,15 @@ clusters AS (
 -- filed as "additional regulated information", contracts as press releases), so general news
 -- is an `announcement` unless its title is only an invitation, presentation or calendar.
 -- Buy-back reports, ex-dates, share counts and a foreign issuer's 6-K stay in raw_filings.
--- An SEC offering is a registration (S-1, F-1), a shelf (S-3, F-3) or a prospectus (424B).
+-- An SEC offering is a registration (S-1, F-1), a shelf (S-3, F-3) or a prospectus (424B). A
+-- bank's prospectuses stay out as well: it sells notes off its shelf all the time.
 filed AS (
     SELECT
         *,
         CASE
             WHEN source = 'sec' AND form LIKE '8-K%' THEN 'current_report'
             WHEN source = 'sec' AND (form LIKE '%13D%' OR form LIKE '%13G%') THEN 'major_holder'
+            WHEN source = 'sec' AND form LIKE '424B%' AND bank THEN NULL
             WHEN source = 'sec' AND regexp_matches(form, '^([SF]-[13]|424B)') THEN 'offering'
             WHEN source = 'sec' AND regexp_matches(form, '^(10-K|10-Q|20-F|40-F)')
                 THEN 'new_report'
@@ -180,6 +184,7 @@ filed AS (
                 THEN 'announcement'
         END AS kind
     FROM main.raw_filings
+    LEFT JOIN (SELECT slug, bank FROM profile) AS r USING (slug)
 ),
 -- the latest results day up to the latest close: "today" as far as the data goes
 reported AS (
@@ -500,8 +505,8 @@ found AS (
     -- quarter's earnings per share against the consensus before it, dated by its results day
     -- (marts.surprises; the quarter's end where the calendar has none); this fiscal year's
     -- consensus revised over the last month, standing (marts.estimates); a large share of
-    -- the float sold short, standing, and a jump in it, dated by the settlement
-    -- (marts.short_interest; US listings only)
+    -- the float sold short, standing, and a jump in it, dated by the day we first saw it, as
+    -- it comes out a week or two after the settlement (marts.short_interest; US listings only)
     UNION ALL
     SELECT
         slug, coalesce(results_date, period_end), 'estimates',
@@ -554,7 +559,7 @@ found AS (
 
     UNION ALL
     SELECT
-        slug, settlement, 'price', 'short_interest_jump',
+        slug, first_seen, 'price', 'short_interest_jump',
         printf(
             'Shares sold short %+.0f%% between %s and %s, to %.1f%% of the float', change_pct,
             strftime(prior_settlement, '%-d %b %Y'), strftime(settlement, '%-d %b %Y'),

@@ -23,7 +23,10 @@ MODEL (
 -- since the diluted count can add the shares of convertible notes that the enterprise value
 -- already counts as debt; weighted, since it holds pre-funded warrants (shares in all but
 -- name), which a count of shares outstanding leaves out; the cover page, since shares issued
--- after the period are in no average yet.
+-- after the period are in no average yet. A split since the newest report (marts.share_splits)
+-- multiplies it, as prices are on the new basis from its first day.
+-- ttm_end is where the trailing figures end, also where revenue is not among them (basis
+-- 'annual'): a company that sold nothing in a quarter may tag no revenue for it.
 WITH interim_facts AS (SELECT * FROM marts.interim_facts),
 
 latest_fy AS (
@@ -139,12 +142,20 @@ cover_shares AS (
         PARTITION BY f.slug ORDER BY f.period_end DESC, f.filed DESC NULLS LAST
     ) = 1
 ),
+unreported_splits AS (
+    SELECT slug, product(ratio) AS ratio
+    FROM marts.share_splits
+    WHERE after_any_report
+    GROUP BY slug
+),
 market_cap_shares AS (
     SELECT
         p.slug,
-        greatest(p.shares, CASE WHEN c.as_of >= p.period_end THEN c.shares END) AS shares
+        greatest(p.shares, CASE WHEN c.as_of >= p.period_end THEN c.shares END)
+            * coalesce(s.ratio, 1.0) AS shares
     FROM period_shares AS p
     LEFT JOIN cover_shares AS c USING (slug)
+    LEFT JOIN unreported_splits AS s USING (slug)
 ),
 sourced_lines AS (
     -- a data source's trusted trailing lines, only for companies that file no interim reports
@@ -247,6 +258,7 @@ SELECT
     CASE WHEN is_ttm THEN 'ttm' ELSE 'annual' END AS basis,
     CASE WHEN is_ttm THEN ttm_end ELSE fiscal_year_end END AS period_end,
     fiscal_year_end,
+    CASE WHEN len(ttm_figures) > 0 THEN ttm_end END AS ttm_end,
     ccy,
     revenue,
     op_income,

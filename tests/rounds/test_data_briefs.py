@@ -314,3 +314,14 @@ def test_a_brief_without_the_new_data_has_none_of_their_lines() -> None:
     lines = lines_of(brief.Facts(VALUATION, PRICE, CLOSES, (), ()))
     starts = ("- Consensus", "- Last surprise", "- Short interest", "## Trials", "## Sector")
     assert [line for line in lines if line.startswith(starts)] == []
+
+
+@pytest.mark.parametrize(("market_cap", "shown"), [(1.5e9, "1.50 bn EUR."), (None, "n/a bn EUR.")])
+def test_a_missing_market_cap_is_not_zero(market_cap: float | None, shown: str) -> None:
+    valuation = {**VALUATION, "market_cap_eur": market_cap}
+    (line,) = [
+        line
+        for line in lines_of(brief.Facts(valuation, PRICE, CLOSES, (), ()))
+        if line.startswith("- Market cap")
+    ]
+    assert line.endswith(shown)
